@@ -137,6 +137,59 @@ check('refused sub-items do not downgrade the tally', r6b.sections[2].items[1].t
 check('sub-item merge does not mutate input', withKids[2].items[0].children.length === 1)
 check('goal gaining only sub-items is not "already there"', r6b.report.sections[0].skipped.length === 1)
 
+// --- 6c. the same project re-stamped week after week -------------------------
+// A recurring project gets a fresh copy most weeks; the newest holds where it
+// actually got to, so that is the one a later board must land on.
+const repeated = base()
+repeated[0].items.push(
+  { id: 'e1', title: 'EVS - Projects', type: 'checkbox', repeats: false, week: '2026-10-18',
+    children: [{ id: 'x1', title: 'Dome routing' }] },
+  { id: 'e3', title: 'EVS - Projects', type: 'checkbox', repeats: false, week: '2026-11-01',
+    children: [{ id: 'x3', title: 'Sky' }] },
+  { id: 'e2', title: 'EVS - Projects', type: 'checkbox', repeats: false, week: '2026-10-25',
+    children: [{ id: 'x2', title: 'Time Entries' }] },
+)
+const r6c = mergeGoals(repeated, { "Justin's Goals": [{ title: 'EVS - Projects', children: ['Rogers'] }] }, '2026-11-15')
+check('newest copy carried forward, not the oldest',
+  r6c.sections[0].items.find((i) => i.repeats === true)?.id === 'e3')
+check('oldest copies left alone', r6c.sections[0].items[0].repeats === false &&
+  r6c.sections[0].items[2].repeats === false)
+check('sub-item lands on the newest copy',
+  r6c.sections[0].items[1].children.map((c) => c.title).join() === 'Sky,Rogers')
+check('no duplicate goal created', r6c.sections[0].items.length === 3)
+check('report names it once', r6c.report.sections[0].recurring.length === 1 &&
+  r6c.report.sections[0].recurring[0].since === '2026-11-01')
+
+// A week mapped out in advance is not where this week's work belongs.
+const planned = base()
+planned[0].items.push(
+  { id: 'p-past', title: 'Portfolio', type: 'checkbox', repeats: false, week: '2026-11-08', children: [] },
+  { id: 'p-future', title: 'Portfolio', type: 'checkbox', repeats: false, week: '2026-11-22', children: [] },
+)
+const rPlan = mergeGoals(planned, { "Justin's Goals": ['Portfolio'] }, '2026-11-15')
+check('future-stamped copy is not pulled backward',
+  rPlan.sections[0].items[0].repeats === true && rPlan.sections[0].items[1].repeats === false)
+
+// With only future copies, take the nearest one rather than adding a duplicate.
+const futureOnly = base()
+futureOnly[0].items.push(
+  { id: 'f2', title: 'Portfolio', type: 'checkbox', repeats: false, week: '2026-12-06', children: [] },
+  { id: 'f1', title: 'Portfolio', type: 'checkbox', repeats: false, week: '2026-11-22', children: [] },
+)
+const rFut = mergeGoals(futureOnly, { "Justin's Goals": ['Portfolio'] }, '2026-11-15')
+check('nearest future copy used, none added', rFut.sections[0].items.length === 2 &&
+  rFut.sections[0].items[1].repeats === true && rFut.sections[0].items[0].repeats === false)
+
+// A copy already visible in the target week still wins over a newer stamp.
+const visWins = base()
+visWins[0].items.push(
+  { id: 'v1', title: 'Pins', type: 'checkbox', repeats: false, week: WEEK, children: [] },
+  { id: 'v2', title: 'Pins', type: 'checkbox', repeats: false, week: '2026-12-01', children: [] },
+)
+const rVis = mergeGoals(visWins, { "Justin's Goals": [{ title: 'Pins', children: ['Backing cards'] }] }, WEEK)
+check('visible copy beats a later-stamped one',
+  rVis.sections[0].items[0].children.length === 1 && rVis.sections[0].items[1].children.length === 0)
+
 // --- 7b. section routing, incl. the board's own headings ---------------------
 // Live section titles: the catch-all list is "Weekly", not "Weekly Goals".
 const liveSecs = [

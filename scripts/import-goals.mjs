@@ -187,14 +187,30 @@ export function mergeGoals(sections, incoming, weekKey) {
 
       // Match anywhere in the section, not just the target week: a goal that
       // resurfaces on the board is that goal coming round again, never a new
-      // one. Prefer a copy already showing this week if there is one.
+      // one. A recurring project ("EVS - Projects") gets a fresh copy most
+      // weeks, so which copy to land on matters:
+      //  - one already showing in the target week, if there is one;
+      //  - else the latest copy up to that week, which carries where the work
+      //    actually got to (the oldest would drag months-old sub-items back);
+      //  - else the nearest copy planned after it, since a week mapped out in
+      //    advance is not where this week's work belongs.
       const visible = section.items.findIndex(
         (it) => itemInWeek(it, weekKey) && norm(it.title) === norm(item.title),
       )
+      const matches = section.items
+        .map((it, i) => ({ it, i }))
+        .filter(({ it }) => norm(it.title) === norm(item.title))
+      const upTo = matches.filter(({ it }) => (it.week || '') <= weekKey)
+      const latest = (list, keep) =>
+        list.reduce((best, c) => (keep(c.it.week || '', best.it.week || '') ? c : best)).i
       const at =
         visible !== -1
           ? visible
-          : section.items.findIndex((it) => norm(it.title) === norm(item.title))
+          : upTo.length
+            ? latest(upTo, (a, b) => a >= b)
+            : matches.length
+              ? latest(matches, (a, b) => a <= b)
+              : -1
 
       if (at === -1) {
         section.items.push(item)
