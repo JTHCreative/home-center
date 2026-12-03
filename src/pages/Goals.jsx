@@ -40,6 +40,7 @@ import { addDays, isoDate as iso, parseLocalDate as fromIso, sundayOf, weekLabel
 import WhoDidItModal from '../components/WhoDidIt.jsx'
 import ConfirmDialog from '../components/ConfirmDialog.jsx'
 import WeekPicker from '../components/WeekPicker.jsx'
+import SubItemTransfer from '../components/SubItemTransfer.jsx'
 import { PriorityCycle, PriorityIcon, PriorityMark, PriorityPicker } from '../components/Priority.jsx'
 import NoteHint, { HoverTip, ResizableTextarea } from '../components/NoteHint.jsx'
 import SubItemTree from '../components/SubItemTree.jsx'
@@ -48,6 +49,7 @@ import {
   checkedAtLabel,
   itemCompletion,
   moveSubItem,
+  transferSubItems,
   effectivePriority,
   sortByPriority,
   subDone,
@@ -138,6 +140,7 @@ export default function Goals() {
   const [whoDidIt, setWhoDidIt] = useState(null) // { itemId, change, title, sharers } — point picker
   const [confirm, setConfirm] = useState(null) // { title, message, onConfirm } — delete confirmation
   const [moving, setMoving] = useState(null) // { path, title } — sub-item being moved to another week
+  const [transferring, setTransferring] = useState(false) // bulk move/copy of sub-items to another goal
 
   // Derived so live edits/toggles show while the full-screen view is open.
   const fullSection = sections.find((s) => s.id === fullSectionId) || null
@@ -329,6 +332,40 @@ export default function Goals() {
       notice: `Moved "${moving.title}" to ${range}`,
     }))
     setMoving(null)
+  }
+  // Goals the edited goal's sub-items can be moved or copied into: every
+  // other goal showing in the same week, in any list. Habits are left out
+  // (a goal with sub-items can't be a habit).
+  const transferGroups = () => {
+    if (!itemDraft) return []
+    const d = itemDraft.item
+    const wk = d.repeats === false && !d.habit ? d.week || weekKey : weekKey
+    return sections.map((s) => ({
+      id: s.id,
+      title: s.title,
+      color: s.color,
+      goals: s.items.filter((it) => it.id !== d.id && !it.habit && itemInWeek(it, wk)),
+    }))
+  }
+  // Bulk move/copy picked sub-items into another goal. Applied right away
+  // (like moving to another week), so it stands even if the editor is
+  // cancelled; the editor shows what's left.
+  const transferSubs = (picked, targetId, mode) => {
+    const target = sections.flatMap((s) => s.items).find((it) => it.id === targetId)
+    const { sections: next, remaining, count } = transferSubItems({
+      sections,
+      source: itemDraft.item,
+      picked,
+      targetId,
+      mode,
+    })
+    setSections(next)
+    setItemDraft((d) => ({
+      ...d,
+      item: { ...d.item, children: remaining },
+      notice: `${mode === 'copy' ? 'Copied' : 'Moved'} ${count} sub-item${count === 1 ? '' : 's'} to "${target?.title}"`,
+    }))
+    setTransferring(false)
   }
   const removeItem = (sectionId, itemId) =>
     setSections((list) =>
@@ -552,6 +589,15 @@ export default function Goals() {
         weekKey={weekKey}
         onAskDelete={askDelete}
         onMove={(path, title) => setMoving({ path, title })}
+        onTransfer={() => setTransferring(true)}
+      />
+      <SubItemTransfer
+        open={transferring && !!itemDraft}
+        sourceTitle={itemDraft?.item.title.trim()}
+        kids={itemDraft?.item.children || []}
+        groups={transferGroups()}
+        onApply={transferSubs}
+        onClose={() => setTransferring(false)}
       />
       <WeekPicker
         open={!!moving && !!itemDraft}
@@ -915,7 +961,7 @@ function SectionModal({ draft, setDraft, onClose, onSave }) {
   )
 }
 
-function ItemModal({ draft, setDraft, onClose, onSave, members, weekKey, onAskDelete, onMove }) {
+function ItemModal({ draft, setDraft, onClose, onSave, members, weekKey, onAskDelete, onMove, onTransfer }) {
   if (!draft) return null
   const item = draft.item
   const set = (patch) => setDraft({ ...draft, item: { ...item, ...patch } })
@@ -1198,9 +1244,21 @@ function ItemModal({ draft, setDraft, onClose, onSave, members, weekKey, onAskDe
 
           {/* Sub-items / checklist */}
           <div>
-            <label className="mb-2 block text-xs text-gray-500">
-              Sub-items {hasChildren && <span className="text-gray-600">(turns this into a checklist)</span>}
-            </label>
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <label className="text-xs text-gray-500">
+                Sub-items {hasChildren && <span className="text-gray-600">(turns this into a checklist)</span>}
+              </label>
+              {/* Bulk move/copy sub-items into another goal. */}
+              {children.some((c) => c.title.trim()) && (
+                <button
+                  type="button"
+                  onClick={onTransfer}
+                  className="flex flex-shrink-0 items-center gap-1.5 rounded-lg bg-white/5 px-2.5 py-1.5 text-xs font-semibold text-gray-300 active:scale-95"
+                >
+                  <MoveIcon className="h-4 w-4" /> Move / copy to goal…
+                </button>
+              )}
+            </div>
             <div className="space-y-2">
               {draft.notice && (
                 <p className="rounded-lg bg-accent/10 px-3 py-2 text-xs text-accent">{draft.notice}</p>

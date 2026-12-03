@@ -191,6 +191,47 @@ export function moveSubItem({ items, goal, path, toWeek }) {
   }
 }
 
+// Move or copy picked sub-items of one goal into another goal (any list).
+// `picked` holds sub-item ids at either level: a picked sub-item brings its
+// nested sub-items along; a nested one picked on its own becomes a top-level
+// sub-item of the target. Moves keep ids (so this week's checks stay with
+// them); copies are fresh, unlinked instances with new ids and no checks.
+//   sections: all lists · source: the goal as edited (may be unsaved)
+// Returns the new lists, the source's remaining sub-items, and the count.
+export function transferSubItems({ sections, source, picked, targetId, mode }) {
+  const on = new Set(picked)
+  const taken = []
+  for (const c of source.children || []) {
+    if (on.has(c.id)) taken.push(c)
+    else taken.push(...kidsOf(c).filter((g) => on.has(g.id)))
+  }
+  const clean = trimKids(taken)
+  const fresh = (c) => ({
+    id: crypto.randomUUID(),
+    title: c.title,
+    ...(c.priority ? { priority: c.priority } : {}),
+    ...(c.children ? { children: c.children.map(fresh) } : {}),
+  })
+  const adding = mode === 'copy' ? clean.map(fresh) : clean
+
+  // What's left behind after a move (nothing leaves on a copy).
+  const drop = (kids) =>
+    kids
+      .filter((c) => !on.has(c.id))
+      .map((c) => (kidsOf(c).length ? { ...c, children: kidsOf(c).filter((g) => !on.has(g.id)) } : c))
+  const remaining = mode === 'move' ? drop(source.children || []) : source.children || []
+
+  const next = sections.map((s) => ({
+    ...s,
+    items: s.items.map((it) => {
+      if (it.id === targetId) return { ...it, children: [...(it.children || []), ...adding] }
+      if (it.id === source.id && mode === 'move') return { ...it, children: drop(it.children || []) }
+      return it
+    }),
+  }))
+  return { sections: next, remaining, count: adding.length }
+}
+
 // --- Priority ---------------------------------------------------------------
 // Goals and sub-items can be flagged low / medium / high. A parent shows the
 // highest priority among itself and everything under it, so flagging a
