@@ -110,6 +110,11 @@ It reads/writes the same `appState/goals-sections` document the app uses, so it
 needs no credentials beyond the web config in `src/lib/firebase.js`. There's no
 undo — preview with `--dry-run` first.
 
+The board's **Upcoming Events** list goes to the Calendar page instead, via
+`scripts/import-events.mjs` (same `--dry-run` flow). Categories and household
+members are matched by name against what's already stored, and an event already
+on the calendar with the same title on the same date is skipped.
+
 ## Tech stack
 
 Vite + React + Tailwind CSS, React Router for navigation, and Recharts for
@@ -239,5 +244,6 @@ src/
                 hook with localStorage cache), finnhub (API client), and
                 seeds (default state shared by pages + the dashboard)
 scripts/        maintenance scripts run with Node against the live Firestore
-                state (import-goals — photo -> Goals page)
+                state (import-goals — photo -> Goals page; import-events —
+                the board's Upcoming Events -> Calendar page)
 ```

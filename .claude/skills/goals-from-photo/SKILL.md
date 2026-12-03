@@ -109,3 +109,32 @@ so a slightly different transcription won't create a duplicate.
 - The script needs `node_modules` (`npm install` on a fresh container) and
   writes to the live household board. There is no undo — that's what the dry run
   is for.
+
+## Upcoming Events
+
+The board also carries an "Upcoming Events" list, which is **not** a goals
+section — it belongs on the Calendar page. Don't try to route it into a goals
+list. Import it only when the user asks, with the sibling script:
+
+```bash
+node scripts/import-events.mjs <events.json> --dry-run
+node scripts/import-events.mjs <events.json>
+```
+
+```json
+[
+  { "date": "2026-11-30", "title": "Living Trust", "time": "14:30", "category": "Financial" },
+  { "date": "2026-12-04", "title": "Papa Hui's B-day", "category": "Birthday", "members": ["Papa Hui"] }
+]
+```
+
+No `time` means all-day, which is right for most board entries — only transcribe
+a time when one is written. `category` and `members` are matched by name against
+what's already stored (the household has custom categories like Financial,
+Charity, Birthday, Travel, Holiday), and an unrecognized name is reported rather
+than created. An event already on the calendar with the same title on the same
+date is skipped, so re-importing is safe.
+
+Watch for: a date written without a day ("12/" with nothing after it), a "?"
+marking something unconfirmed, and entries that duplicate what's already on the
+calendar. Ask rather than guessing a date.
