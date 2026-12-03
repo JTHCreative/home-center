@@ -7,7 +7,7 @@
  * useLocalState hook reads (src/lib/storage.js). Every screen pointed at the
  * project picks the change up live via onSnapshot — no rebuild, no deploy.
  *
- *   node scripts/import-goals.mjs goals.json [--week YYYY-MM-DD] [--dry-run]
+ *   node scripts/import-goals.mjs goals.json [--week YYYY-MM-DD] [--fresh] [--dry-run]
  *
  * The merge is additive and idempotent: goals already showing in the target
  * week are left untouched (keeping their progress), so re-importing a corrected
@@ -152,7 +152,10 @@ function toItem(raw, weekKey) {
  *  - last seen in an earlier week -> flipped to repeat weekly, so it shows up
  *    again without a second copy. Its id, and every week of checks behind it,
  *    is kept. (Repeating goals show in every week, past ones included — that's
- *    the app's own meaning of "Repeats weekly".)
+ *    the app's own meaning of "Repeats weekly".) With `fresh`, a copy stamped
+ *    to the target week is added instead and the old one is left alone: a goal
+ *    that rolls over week to week stays a per-week entry rather than becoming
+ *    a repeating one, which is how the board itself treats them.
  *  - box count changed on the board (Gym [][] -> Gym [][][]) -> target raised
  *    or lowered in place, keeping the checks;
  *  - written with sub-items it doesn't have yet -> those are appended to it,
@@ -162,7 +165,7 @@ function toItem(raw, weekKey) {
  *
  * Returns the new sections array plus a per-section report. Never mutates.
  */
-export function mergeGoals(sections, incoming, weekKey) {
+export function mergeGoals(sections, incoming, weekKey, { fresh = false } = {}) {
   const report = { week: weekKey, sections: [], unmatchedSections: [] }
   let next = sections.map((s) => ({ ...s, items: [...s.items] }))
 
@@ -178,6 +181,7 @@ export function mergeGoals(sections, incoming, weekKey) {
       skipped: [],
       retargeted: [],
       recurring: [],
+      copied: [],
       subitems: [],
     }
 
@@ -211,6 +215,16 @@ export function mergeGoals(sections, incoming, weekKey) {
             : matches.length
               ? latest(matches, (a, b) => a <= b)
               : -1
+
+      // A goal that rolled over from an earlier week: under `fresh`, this week
+      // gets its own copy carrying the board's sub-items, and the earlier one
+      // is left exactly as it was — the board keeps a goal per week rather
+      // than one repeating entry, so the import should too.
+      if (fresh && at !== -1 && visible === -1) {
+        line.copied.push({ title: item.title, since: section.items[at].week })
+        section.items.push(item)
+        continue
+      }
 
       if (at === -1) {
         section.items.push(item)
@@ -271,6 +285,9 @@ export function formatReport(report, { dryRun } = {}) {
     for (const r of s.recurring) {
       out.push(`    ^ ${r.title} (last seen week of ${r.since || '?'} — now repeats weekly)`)
     }
+    for (const r of s.copied) {
+      out.push(`    + ${r.title} (own copy for this week — last seen week of ${r.since || '?'})`)
+    }
     for (const r of s.retargeted) out.push(`    ~ ${r.title} (${r.from} -> ${r.to} boxes)`)
     for (const r of s.subitems) {
       out.push(
@@ -283,6 +300,7 @@ export function formatReport(report, { dryRun } = {}) {
     if (
       !s.added.length &&
       !s.recurring.length &&
+      !s.copied.length &&
       !s.retargeted.length &&
       !s.subitems.length &&
       !s.skipped.length
@@ -299,7 +317,7 @@ export function formatReport(report, { dryRun } = {}) {
     0,
   )
   out.push(
-    `\n${tally('added')} added, ${kids} sub-items added, ` +
+    `\n${tally('added')} added, ${tally('copied')} rolled over, ${kids} sub-items added, ` +
       `${tally('recurring')} carried forward, ${tally('retargeted')} adjusted.`,
   )
   return out.join('\n')
@@ -311,12 +329,15 @@ const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(imp
 if (isMain) {
   const args = process.argv.slice(2)
   const dryRun = args.includes('--dry-run')
+  const fresh = args.includes('--fresh')
   const weekIdx = args.indexOf('--week')
   const weekArg = weekIdx === -1 ? null : args[weekIdx + 1]
   const file = args.find((a, i) => !a.startsWith('--') && !(weekIdx !== -1 && i === weekIdx + 1))
 
   if (!file) {
-    console.error('usage: node scripts/import-goals.mjs <goals.json> [--week YYYY-MM-DD] [--dry-run]')
+    console.error(
+      'usage: node scripts/import-goals.mjs <goals.json> [--week YYYY-MM-DD] [--fresh] [--dry-run]',
+    )
     process.exit(1)
   }
 
@@ -337,7 +358,7 @@ if (isMain) {
   }
   const current = JSON.parse(snap.data().json)
 
-  const { sections, report } = mergeGoals(current, incoming, weekKey)
+  const { sections, report } = mergeGoals(current, incoming, weekKey, { fresh })
   console.log(formatReport(report, { dryRun }))
 
   if (!dryRun) await setDoc(ref, { json: JSON.stringify(sections) })

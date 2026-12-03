@@ -91,7 +91,9 @@ board is safe. A goal is matched by title anywhere in its list, whatever week it
 was stamped to — if it's on the board again, it's the same goal coming round
 again. One already showing that week keeps its checks and its position; one last
 seen in an earlier week is flipped to repeat weekly (keeping its id and history)
-rather than copied; and one whose box count changed is adjusted in place so its
+rather than copied — or, with `--fresh`, gets its own copy for that week while
+the earlier one is left alone, matching how the whiteboard itself carries a goal
+over; and one whose box count changed is adjusted in place so its
 progress survives. Nothing is ever deleted — a goal you've finished for good
 comes off the board in the app.
 
@@ -101,6 +103,7 @@ The script underneath can be run directly:
 node scripts/import-goals.mjs goals.json --dry-run   # preview
 node scripts/import-goals.mjs goals.json             # write
 node scripts/import-goals.mjs goals.json --week 2026-08-09
+node scripts/import-goals.mjs goals.json --fresh     # roll over as per-week copies
 ```
 
 It reads/writes the same `appState/goals-sections` document the app uses, so it

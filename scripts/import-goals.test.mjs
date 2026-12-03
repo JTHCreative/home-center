@@ -190,6 +190,34 @@ const rVis = mergeGoals(visWins, { "Justin's Goals": [{ title: 'Pins', children:
 check('visible copy beats a later-stamped one',
   rVis.sections[0].items[0].children.length === 1 && rVis.sections[0].items[1].children.length === 0)
 
+// --- 6d. --fresh: a rolled-over goal gets its own copy for the week ----------
+const rolled = base()
+rolled[0].items.push(
+  { id: 'r1', title: 'Portfolio', type: 'checkbox', repeats: false, week: '2026-11-15',
+    children: [{ id: 'rc', title: 'Build site' }] },
+  { id: 'r2', title: 'Showing', type: 'checkbox', repeats: true, week: '2026-11-01', children: [] },
+)
+const r6d = mergeGoals(rolled, {
+  "Justin's Goals": [{ title: 'Portfolio', children: ['Build resume'] }, { title: 'Showing', children: ['New bit'] }],
+}, '2026-11-29', { fresh: true })
+const fresh = r6d.sections[0].items[2]
+check('fresh copy added for the rolled-over goal', r6d.sections[0].items.length === 3)
+check('copy is stamped to this week', fresh.title === 'Portfolio' && fresh.week === '2026-11-29')
+check('copy carries only the board sub-items',
+  fresh.children.map((c) => c.title).join() === 'Build resume')
+check('earlier copy untouched', r6d.sections[0].items[0].repeats === false &&
+  r6d.sections[0].items[0].children.length === 1)
+check('nothing flipped to recurring', r6d.report.sections[0].recurring.length === 0)
+check('rollover reported, not counted as added', r6d.report.sections[0].copied[0].since === '2026-11-15' &&
+  r6d.report.sections[0].added.length === 0)
+check('a goal already showing still merges in place',
+  r6d.sections[0].items[1].id === 'r2' &&
+  r6d.sections[0].items[1].children.map((c) => c.title).join() === 'New bit')
+check('--fresh does not mutate input', rolled[0].items[0].children.length === 1)
+check('without --fresh the old behaviour stands',
+  mergeGoals(rolled, { "Justin's Goals": ['Portfolio'] }, '2026-11-29')
+    .report.sections[0].recurring.length === 1)
+
 // --- 7b. section routing, incl. the board's own headings ---------------------
 // Live section titles: the catch-all list is "Weekly", not "Weekly Goals".
 const liveSecs = [

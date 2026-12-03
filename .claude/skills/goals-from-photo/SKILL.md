@@ -19,6 +19,9 @@ screen pointed at the project updates live — no rebuild, no deploy.
    ```bash
    node scripts/import-goals.mjs <goals.json> --dry-run
    ```
+   Add `--fresh` when the user wants a goal that rolled over from an earlier
+   week to get its own entry for this week (see below) rather than becoming a
+   repeating goal. Ask which they want the first time it comes up.
 4. **Show the user the report** and what you read off the photo. Ask before
    writing if anything was ambiguous (bad handwriting, a cut-off line, an
    unfamiliar section heading, a `~` retarget line — see *Watch for* below).
@@ -72,9 +75,14 @@ the same goal coming round again:
 
 - Already showing in that week? **Left untouched**, keeping its checks, its
   habit flag, and its position.
-- Last seen in an **earlier week**? It's a weekly recurring goal — flipped to
-  repeat so it shows up again, with no second copy. Its id and every week of
-  checks behind it are kept.
+- Last seen in an **earlier week**? By default it's treated as a weekly
+  recurring goal — flipped to repeat so it shows up again, with no second copy,
+  keeping its id and every week of checks behind it. With `--fresh`, this week
+  gets **its own copy** carrying the board's sub-items and the earlier one is
+  left untouched — which is how the board itself works, a goal per week rather
+  than one repeating entry. Watch which the user actually wants: switching
+  "Repeats weekly" back off in the app afterwards is the tell that they want
+  `--fresh`.
 - Only the box count changed? Adjusted **in place**, so progress survives.
 - No match at all? Appended, stamped to that week.
 
@@ -87,10 +95,15 @@ so a slightly different transcription won't create a duplicate.
   changed. If that wasn't a real change on the board, you misread the boxes —
   fix the JSON rather than writing it. A goal you transcribe without boxes will
   downgrade an existing tally to a checkbox.
-- **`^` lines** mean a goal from an earlier week is being made recurring. That's
-  the intended behavior, but a repeating goal shows in *every* week — past ones
-  included, unchecked — since that's what "Repeats weekly" means in the app. Say
-  so if the goal is a one-off the user only meant for this week.
+- **`^` lines** mean a goal from an earlier week is being made recurring. A
+  repeating goal shows in *every* week — past ones included, unchecked — since
+  that's what "Repeats weekly" means in the app. If the user only wants it for
+  this week, re-run with `--fresh`, which reports those as `+ ... (own copy for
+  this week)` instead.
+- **Three levels of nesting.** The board sometimes nests a third level (a label
+  with its own boxes under a sub-item). The app has only two, so fold the label
+  into the title: `Stickers - JK`, `Gotprint - order register code`. Say that
+  you did.
 - **Leaving a goal out of the photo doesn't remove it.** The import never
   deletes. A recurring goal that's done for good has to be removed in the app.
 - The script needs `node_modules` (`npm install` on a fresh container) and
