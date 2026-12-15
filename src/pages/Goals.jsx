@@ -35,10 +35,11 @@ import {
 } from '../components/Icons.jsx'
 import { GOALS_SEED as SEED, SEED_MEMBERS } from '../lib/seeds.js'
 import { migrateColors } from '../lib/colors.js'
-import { applyGoalToHabits, habitSharers, itemInWeek } from '../lib/habits.js'
+import { applyGoalToHabits, endRepeating, habitSharers, itemInWeek, repeatsWeekly } from '../lib/habits.js'
 import { addDays, isoDate as iso, parseLocalDate as fromIso, sundayOf, weekLabels } from '../lib/dates.js'
 import WhoDidItModal from '../components/WhoDidIt.jsx'
 import ConfirmDialog from '../components/ConfirmDialog.jsx'
+import RecurringDeleteDialog from '../components/RecurringDeleteDialog.jsx'
 import WeekPicker from '../components/WeekPicker.jsx'
 import SubItemTransfer from '../components/SubItemTransfer.jsx'
 import { PriorityCycle, PriorityIcon, PriorityMark, PriorityPicker } from '../components/Priority.jsx'
@@ -139,6 +140,7 @@ export default function Goals() {
   const [fullSectionId, setFullSectionId] = useState(null) // section opened full screen
   const [whoDidIt, setWhoDidIt] = useState(null) // { itemId, change, title, sharers } — point picker
   const [confirm, setConfirm] = useState(null) // { title, message, onConfirm } — delete confirmation
+  const [recurringDelete, setRecurringDelete] = useState(null) // { sectionId, item } — weekly goal being deleted
   const [moving, setMoving] = useState(null) // { path, title } — sub-item being moved to another week
   const [transferring, setTransferring] = useState(false) // bulk move/copy of sub-items to another goal
 
@@ -373,6 +375,24 @@ export default function Goals() {
         s.id === sectionId ? { ...s, items: s.items.filter((it) => it.id !== itemId) } : s,
       ),
     )
+  // A weekly goal asks how much to delete (this week / this and future / all
+  // weeks), so past completions can be kept; a one-off goal just confirms.
+  const askDeleteItem = (sectionId, it) =>
+    repeatsWeekly(it)
+      ? setRecurringDelete({ sectionId, item: it })
+      : askDelete(`"${it.title}"`, () => removeItem(sectionId, it.id))
+  const deleteRecurring = (scope) => {
+    const { sectionId, item } = recurringDelete
+    setRecurringDelete(null)
+    if (scope === 'all') return removeItem(sectionId, item.id)
+    setSections((list) =>
+      list.map((s) =>
+        s.id === sectionId
+          ? { ...s, items: s.items.map((it) => (it.id === item.id ? endRepeating(it, weekKey, scope) : it)) }
+          : s,
+      ),
+    )
+  }
   const reorderItems = (sectionId, activeId, overId) =>
     setSections((list) =>
       list.map((s) => {
@@ -463,7 +483,7 @@ export default function Goals() {
                 onToggleCheckbox={toggleCheckbox}
                 onToggleTally={toggleTally}
                 onToggleChild={toggleChild}
-                onRemoveItem={(it) => askDelete(`"${it.title}"`, () => removeItem(section.id, it.id))}
+                onRemoveItem={(it) => askDeleteItem(section.id, it)}
                 onReorderItems={(activeId, overId) => reorderItems(section.id, activeId, overId)}
                 onEditSection={() => setSectionDraft({ ...section })}
                 onRemoveSection={() =>
@@ -562,7 +582,7 @@ export default function Goals() {
               onToggleCheckbox={toggleCheckbox}
               onToggleTally={toggleTally}
               onToggleChild={toggleChild}
-              onRemoveItem={(it) => askDelete(`"${it.title}"`, () => removeItem(fullSection.id, it.id))}
+              onRemoveItem={(it) => askDeleteItem(fullSection.id, it)}
               onReorderItems={(activeId, overId) => reorderItems(fullSection.id, activeId, overId)}
               prioritySort={prioritySort}
             />
@@ -605,6 +625,13 @@ export default function Goals() {
         fromWeek={itemDraft ? itemDraft.item.week || weekKey : weekKey}
         onPick={moveSub}
         onClose={() => setMoving(null)}
+      />
+      <RecurringDeleteDialog
+        open={!!recurringDelete}
+        title={recurringDelete?.item.title}
+        weekRange={rangeLabel}
+        onPick={deleteRecurring}
+        onCancel={() => setRecurringDelete(null)}
       />
       <ConfirmDialog
         open={!!confirm}
