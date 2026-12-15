@@ -59,17 +59,35 @@ export const weekPoints = (weekProgress, memberId) =>
   Object.values(weekProgress?.[memberId] || {}).reduce((s, e) => s + entryPoints(e), 0)
 
 // Habit items configured on the Goals page, carrying their list's color.
-export const habitItemsOf = (sections) =>
+// Pass a weekKey to leave out habits deleted from that week (see itemInWeek).
+export const habitItemsOf = (sections, weekKey) =>
   (sections || []).flatMap((s) =>
-    (s.items || []).filter((it) => it.habit).map((it) => ({ ...it, listColor: s.color })),
+    (s.items || [])
+      .filter((it) => it.habit && (!weekKey || itemInWeek(it, weekKey)))
+      .map((it) => ({ ...it, listColor: s.color })),
   )
 
 // Whether a goal item appears in a given week. Habit items always repeat;
 // items from before per-week goals existed (no `repeats` field) repeat too,
 // so nothing vanishes; otherwise a goal lives only in the week it was added
 // unless "Repeats weekly" is on.
-export const itemInWeek = (it, weekKey) =>
-  it.habit || it.repeats !== false || it.week === weekKey
+//
+// A weekly goal can also be deleted from only some weeks, so past completions
+// survive: `endWeek` is the first week it no longer shows in ("this week and
+// future"), and `skipWeeks` lists single weeks it was removed from.
+export const repeatsWeekly = (it) => !!it.habit || it.repeats !== false
+export const itemInWeek = (it, weekKey) => {
+  if (!repeatsWeekly(it)) return it.week === weekKey
+  if (it.endWeek && weekKey >= it.endWeek) return false
+  return !(it.skipWeeks || []).includes(weekKey)
+}
+
+// Delete a weekly goal's occurrences from `weekKey` on (scope 'future') or in
+// that one week only (scope 'week'). Returns the updated item.
+export const endRepeating = (it, weekKey, scope) =>
+  scope === 'future'
+    ? { ...it, endWeek: it.endWeek && it.endWeek < weekKey ? it.endWeek : weekKey }
+    : { ...it, skipWeeks: [...new Set([...(it.skipWeeks || []), weekKey])] }
 
 // A habit with no assigned members belongs to everyone on the Habits board.
 export const habitsFor = (items, memberId) =>

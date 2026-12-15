@@ -856,7 +856,7 @@ function HabitsModule() {
   const [pools] = useLocalState('habits-pools', [])
 
   const wp = progress[weekKeyNow()] || {}
-  const habitItems = useMemo(() => habitItemsOf(sections), [sections])
+  const habitItems = useMemo(() => habitItemsOf(sections, weekKeyNow()), [sections])
   const rosterMembers = useMemo(
     () => roster.map((id) => members.find((m) => m.id === id)).filter(Boolean),
     [roster, members],

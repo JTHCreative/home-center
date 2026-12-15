@@ -7,7 +7,9 @@ import { checkedAtLabel, subDone, subDoneAt } from '../lib/goalItems.js'
 // own nested sub-items show those indented beneath, with a count; checking the
 // parent checks (or clears) all of them. Hover (or press and hold) a checked
 // box to see when it was checked off. `wp` is the week's goal progress.
-export default function SubItemTree({ kids, wp, color, onToggle, small = false, nested = false }) {
+// With `onOpen`, tapping a sub-item's title opens its goal (the Goals page
+// passes the goal editor), at any nesting depth.
+export default function SubItemTree({ kids, wp, color, onToggle, onOpen, small = false, nested = false }) {
   const box = small ? 'h-5 w-5' : 'h-6 w-6'
   const tick = small ? 'h-3.5 w-3.5' : 'h-4 w-4'
   const checks = wp.children
@@ -38,9 +40,23 @@ export default function SubItemTree({ kids, wp, color, onToggle, small = false, 
                   {cdone && <CheckIcon className={tick} />}
                 </button>
               </HoverTip>
-              <span className={cdone ? 'text-sm text-gray-500 line-through' : 'text-sm text-gray-200'}>
-                {c.title}
-              </span>
+              {onOpen ? (
+                <button
+                  type="button"
+                  onClick={onOpen}
+                  aria-label={`Open goal for ${c.title}`}
+                  className={[
+                    'min-w-0 break-words text-left text-sm active:opacity-70',
+                    cdone ? 'text-gray-500 line-through' : 'text-gray-200',
+                  ].join(' ')}
+                >
+                  {c.title}
+                </button>
+              ) : (
+                <span className={cdone ? 'text-sm text-gray-500 line-through' : 'text-sm text-gray-200'}>
+                  {c.title}
+                </span>
+              )}
               <PriorityMark node={c} />
               {grand.length > 0 && (
                 <span className="font-mono text-xs text-gray-500">
@@ -49,7 +65,7 @@ export default function SubItemTree({ kids, wp, color, onToggle, small = false, 
               )}
             </div>
             {grand.length > 0 && (
-              <SubItemTree kids={grand} wp={wp} color={color} onToggle={onToggle} small={small} nested />
+              <SubItemTree kids={grand} wp={wp} color={color} onToggle={onToggle} onOpen={onOpen} small={small} nested />
             )}
           </li>
         )

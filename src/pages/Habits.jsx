@@ -89,7 +89,7 @@ export default function Habits() {
   const offRoster = members.filter((m) => !roster.includes(m.id))
 
   // Habit items configured on the Goals page, carrying their list's color.
-  const habitItems = useMemo(() => habitItemsOf(sections), [sections])
+  const habitItems = useMemo(() => habitItemsOf(sections, weekKey), [sections, weekKey])
   const habitsFor = (memberId) => habitsIn(habitItems, memberId)
 
   // Spendable balance = lifetime points earned across all weeks, minus shop
