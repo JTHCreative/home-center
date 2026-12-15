@@ -931,7 +931,7 @@ function GoalItem({ item, color, wp, dragHandleProps, dragDisabled, onToggle, on
 
       {/* Sub-items (and their nested sub-items) */}
       {isGroup && open && (
-        <SubItemTree kids={kids} wp={wp} color={color} onToggle={onToggleChild} />
+        <SubItemTree kids={kids} wp={wp} color={color} onToggle={onToggleChild} onOpen={onEdit} />
       )}
     </div>
   )
