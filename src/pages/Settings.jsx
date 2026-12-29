@@ -67,7 +67,7 @@ function PrivacyTab() {
       <Card className="flex flex-wrap items-center justify-between gap-4">
         <p className="max-w-xl text-sm text-gray-400">
           Set one code for the household, then choose which pages are private. Entering it once opens
-          everything private, including gift card PINs.
+          everything private, including gift card numbers and access codes.
         </p>
         <Button onClick={requestUnlock}>Set a code</Button>
       </Card>
@@ -84,8 +84,8 @@ function PrivacyTab() {
     <>
       <h2 className="mb-1 text-lg font-semibold text-gray-300">Private Pages</h2>
       <p className="mb-4 text-sm text-gray-400">
-        Private pages, and their modules on Home, stay hidden until the code is entered. Gift card PINs
-        are always private.
+        Private pages, and their modules on Home, stay hidden until the code is entered. Gift card
+        numbers and access codes are always private.
       </p>
       <Card className="divide-y divide-border !py-1">
         {PAGE_CATALOG.map(({ id, label, Icon }) => (
@@ -110,7 +110,7 @@ function PrivacyTab() {
       </div>
       <p className="mt-4 text-xs text-gray-500">
         Locks again after 5 minutes without a touch. This hides pages from people using the screen; only
-        gift card PINs are encrypted in storage.
+        gift card numbers and access codes are encrypted in storage, so a longer code protects them better.
       </p>
     </>
   )

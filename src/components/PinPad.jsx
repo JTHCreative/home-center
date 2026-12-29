@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { CheckIcon, ChevronLeft } from './Icons.jsx'
-import { MAX_CODE, MIN_CODE } from '../lib/pinCrypto.js'
+import { MAX_CODE, MIN_CODE } from '../lib/secrets.js'
 
 // Touch number pad for entering a code; physical digit keys, Enter and Esc work
 // too. `onSubmit(code)` may be async and returns an error message to show, or
