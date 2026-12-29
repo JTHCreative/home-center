@@ -1,4 +1,5 @@
 import {
+  BoxIcon,
   CalendarIcon,
   CarIcon,
   ChartIcon,
@@ -22,6 +23,7 @@ export const PAGE_CATALOG = [
   { id: 'goals', to: '/goals', label: 'Goals', Icon: GoalIcon },
   { id: 'habits', to: '/habits', label: 'Habits', Icon: TrophyIcon },
   { id: 'traffic', to: '/traffic', label: 'Traffic', Icon: CarIcon },
+  { id: 'inventory', to: '/inventory', label: 'Inventory', Icon: BoxIcon },
 ]
 
 export const pageById = Object.fromEntries(PAGE_CATALOG.map((p) => [p.id, p]))

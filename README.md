@@ -45,6 +45,10 @@ touch targets and no hover-only interactions.
 - **Goals** — color-coded lists tracked by week (weeks start Sunday), browsable
   with a week navigator. Each goal is a checkbox, tally boxes, or a sub-item
   checklist. A completion summary ring sits atop each list.
+- **Inventory** — what the household has on hand. *Gift Cards* tracks each card's
+  balance, with a total, a Spend button that deducts purchases, and expiry
+  warnings (last 4 digits only — never store full numbers or PINs, see the
+  security note below). *Items* counts anything else, grouped by where it's kept.
 
 All data (goals, meals, events, smart-home state, watchlists) is stored in
 **Cloud Firestore**, so it's shared live across every browser/device pointed at
@@ -198,7 +202,7 @@ src/
   components/   shared UI (Sidebar, Card, Toggle, Slider, Tabs, Sparkline,
                 ProgressRing, Modal, Icons)
   pages/        one file per page (Dashboard, SmartHome, Stocks, Calendar,
-                Meals, Goals)
+                Meals, Goals, Inventory, …)
   lib/          firebase (Firestore init), storage (Firestore-backed state
                 hook with localStorage cache), finnhub (API client), and
                 seeds (default state shared by pages + the dashboard)
