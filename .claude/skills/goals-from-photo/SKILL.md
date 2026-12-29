@@ -100,10 +100,10 @@ so a slightly different transcription won't create a duplicate.
   that's what "Repeats weekly" means in the app. If the user only wants it for
   this week, re-run with `--fresh`, which reports those as `+ ... (own copy for
   this week)` instead.
-- **Three levels of nesting.** The board sometimes nests a third level (a label
-  with its own boxes under a sub-item). The app has only two, so fold the label
-  into the title: `Stickers - JK`, `Gotprint - order register code`. Say that
-  you did.
+- **Nested sub-items.** The app nests one level under each sub-item, so a label
+  with its own boxes stays nested: `{ "title": "Email", "children": ["Larkin"] }`
+  inside a goal's `children`. Tally boxes on a sub-item (`Instagram Post x4`)
+  become numbered nested sub-items, since only whole goals can be tallies.
 - **Leaving a goal out of the photo doesn't remove it.** The import never
   deletes. A recurring goal that's done for good has to be removed in the app.
 - The script needs `node_modules` (`npm install` on a fresh container) and

@@ -218,6 +218,21 @@ check('without --fresh the old behaviour stands',
   mergeGoals(rolled, { "Justin's Goals": ['Portfolio'] }, '2026-11-29')
     .report.sections[0].recurring.length === 1)
 
+// --- 6e. nested sub-items (one level under each sub-item) --------------------
+const nest = { title: 'Shop', children: ['Promo', { title: 'Email', children: ['Larkin', { title: 'Kupper', children: ['too deep'] }] }] }
+const r6e = mergeGoals(base(), { Justin: [nest] }, WEEK)
+const shop = r6e.sections[0].items[0]
+check('nested sub-items kept', shop.children[1].children.map((c) => c.title).join() === 'Larkin,Kupper')
+check('childless sub-items stay plain', !('children' in shop.children[0]))
+check('third level dropped', !('children' in shop.children[1].children[1]))
+const snap6e = JSON.stringify(r6e.sections)
+const r6f = mergeGoals(r6e.sections, { Justin: [{ title: 'Shop', children: [{ title: 'email', children: ['larkin', 'New'] }] }] }, WEEK)
+check('nested sub-item added under existing one', r6f.sections[0].items[0].children[1].children.length === 3 &&
+  r6f.sections[0].items[0].children[1].id === shop.children[1].id)
+check('nested addition reported', r6f.report.sections[0].subitems[0].added.join() === 'email > New')
+check('nested merge does not mutate input', JSON.stringify(r6e.sections) === snap6e)
+check('nested re-import is a no-op', mergeGoals(r6e.sections, { Justin: [nest] }, WEEK).report.sections[0].skipped.length === 1)
+
 // --- 7b. section routing, incl. the board's own headings ---------------------
 // Live section titles: the catch-all list is "Weekly", not "Weekly Goals".
 const liveSecs = [

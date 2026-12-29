@@ -21,7 +21,7 @@
  *       "Take out the trash",                          // checkbox
  *       { "title": "Gym", "target": 3 },               // tally, 3 boxes
  *       { "title": "Water", "daily": true },           // tally, 7 boxes (Su-Sa)
- *       { "title": "Garage", "children": ["Shelves", "Sweep"] },
+ *       { "title": "Garage", "children": ["Shelves", { "title": "Sweep", "children": ["Porch"] }] },
  *       { "title": "Call mom", "note": "Sunday evening" }
  *     ],
  *     "Kitty's Goals": [...],
@@ -106,17 +106,52 @@ export function findSection(sections, key) {
 // (the app defaults it to 7), so never compare it directly.
 const boxes = (it) => (it.type === 'tally' ? Math.max(1, it.target || 1) : 1)
 
+/**
+ * Normalize sub-items (strings or `{ title, children }`). The app nests one
+ * level under each sub-item, so anything deeper is dropped.
+ */
+function toKids(list, nested = false) {
+  return (list || [])
+    .map((c) => (typeof c === 'string' ? { title: c } : c || {}))
+    .map((c) => ({ title: String(c.title || '').trim(), kids: nested ? [] : toKids(c.children, true) }))
+    .filter((c) => c.title)
+    .map(({ title, kids }) => ({
+      id: randomUUID(),
+      title,
+      ...(kids.length ? { children: kids } : {}),
+    }))
+}
+
+/**
+ * Fold `incoming` sub-items into `current`: unknown ones are appended, known
+ * ones gain any nested sub-items they lack. Returns the new list plus the
+ * titles added ("Email > Larkin" for a nested one). Never mutates.
+ */
+function mergeKids(current, incoming) {
+  const added = []
+  const kids = [...current]
+  for (const c of incoming) {
+    const at = kids.findIndex((k) => norm(k.title) === norm(c.title))
+    if (at === -1) {
+      kids.push(c)
+      added.push(c.title)
+    } else if (c.children?.length) {
+      const sub = mergeKids(kids[at].children || [], c.children)
+      if (!sub.added.length) continue
+      kids[at] = { ...kids[at], children: sub.kids }
+      added.push(...sub.added.map((t) => `${c.title} > ${t}`))
+    }
+  }
+  return { kids, added }
+}
+
 /** Normalize one incoming goal (string shorthand or object) to the app's shape. */
 function toItem(raw, weekKey) {
   const src = typeof raw === 'string' ? { title: raw } : raw || {}
   const title = String(src.title || '').trim()
   if (!title) return null
 
-  const children = (src.children || [])
-    .map((c) => (typeof c === 'string' ? c : c?.title))
-    .map((t) => String(t || '').trim())
-    .filter(Boolean)
-    .map((t) => ({ id: randomUUID(), title: t }))
+  const children = toKids(src.children)
 
   // A daily goal is one box per day of the week. Checklists can't be daily.
   const daily = children.length === 0 && !!src.daily
@@ -251,14 +286,12 @@ export function mergeGoals(sections, incoming, weekKey, { fresh = false } = {}) 
 
       // A sub-item written under a goal that already exists is a new thing too,
       // so append the ones that aren't on it yet.
-      const newKids = kids.filter(
-        (c) => !(existing.children || []).some((e) => norm(e.title) === norm(c.title)),
-      )
-      if (newKids.length && !conflict) {
-        changes.children = [...(existing.children || []), ...newKids]
-        line.subitems.push({ title: existing.title, added: newKids.map((k) => k.title) })
-      } else if (newKids.length) {
-        line.subitems.push({ title: existing.title, skipped: newKids.map((k) => k.title) })
+      const merged = mergeKids(existing.children || [], kids)
+      if (merged.added.length && !conflict) {
+        changes.children = merged.kids
+        line.subitems.push({ title: existing.title, added: merged.added })
+      } else if (merged.added.length) {
+        line.subitems.push({ title: existing.title, skipped: merged.added })
       }
 
       // Box count changed on the board — adjust, keeping the checks.
