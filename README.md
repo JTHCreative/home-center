@@ -48,7 +48,8 @@ touch targets and no hover-only interactions.
 - **Inventory** — what the household has on hand. *Gift Cards* tracks each card's
   balance, with a total, a Spend button that deducts purchases, and expiry
   warnings (last 4 digits only — never store full numbers or PINs, see the
-  security note below). *Items* counts anything else, grouped by where it's kept.
+  security note below). *Items* counts anything else, listed by where it's kept.
+  Both can have a color, an icon, and a group to filter by.
 
 All data (goals, meals, events, smart-home state, watchlists) is stored in
 **Cloud Firestore**, so it's shared live across every browser/device pointed at
