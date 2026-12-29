@@ -1,13 +1,15 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Card, { PageHeader } from '../components/Card.jsx'
 import ConfirmDialog from '../components/ConfirmDialog.jsx'
 import DateField from '../components/DateField.jsx'
 import { PlusIcon, TrashIcon } from '../components/Icons.jsx'
 import { MEMBER_COLORS } from '../components/Member.jsx'
 import Modal, { Button, fieldClass } from '../components/Modal.jsx'
+import PinPad from '../components/PinPad.jsx'
 import Tabs from '../components/Tabs.jsx'
 import { isoDate, parseLocalDate } from '../lib/dates.js'
 import { INVENTORY_ICONS, distinct, matchExisting } from '../lib/inventory.js'
+import { MAX_PIN, decryptPin, encryptPin } from '../lib/pinCrypto.js'
 import { useLocalState } from '../lib/storage.js'
 
 const TABS = [
@@ -187,11 +189,15 @@ function GroupFilter({ groups, group, onChange }) {
 }
 
 // --- Gift cards ---------------------------------------------------------------
-// Shape: { id, store, balance, original, last4, expires, note } plus the shared
+// Shape: { id, store, balance, original, last4, pin, expires, note } plus the shared
 // { color, icon, group }. Amounts are
 // dollars; `original` is null and `expires` is '' when unknown. Deliberately no
-// full card number or PIN: app state is readable by anyone with the project
-// config (see README), and those two are all it takes to spend a card.
+// full card number: app state is readable by anyone with the project config (see
+// README), and a full number plus the PIN is all it takes to spend a card.
+// `pin` is encrypted with a code the household picks (see pinCrypto.js), or null.
+const PIN_VISIBLE_MS = 30_000 // a revealed PIN hides itself again after this
+const WRONG_CODE = 'Wrong code. Try again.'
+
 const money = (n) => n.toLocaleString(undefined, { style: 'currency', currency: 'USD' })
 const toCents = (n) => Math.round(n * 100) / 100
 
@@ -239,6 +245,7 @@ function GiftCards() {
       balance: '',
       original: '',
       last4: '',
+      pin: null,
       expires: '',
       note: '',
       color: '',
@@ -300,6 +307,7 @@ function GiftCards() {
         <GiftCardModal
           draft={draft}
           setDraft={setDraft}
+          cards={cards}
           groups={groups}
           isExisting={cards.some((c) => c.id === draft.id)}
           onClose={() => setDraft(null)}
@@ -370,12 +378,135 @@ function GiftCard({ card, onEdit, onSpend }) {
         )}
         {card.note && <div className="mt-1 break-words text-sm text-gray-400">{card.note}</div>}
       </button>
+      {card.pin && <CardPin key={card.pin.data} card={card} />}
       {!empty && (
         <Button variant="ghost" className="mt-4 w-full" onClick={onSpend}>
           Spend
         </Button>
       )}
     </Card>
+  )
+}
+
+// PIN row on a card: dots until the code is entered, then hidden again after a
+// short while (or on a tap of Hide).
+function CardPin({ card }) {
+  const [asking, setAsking] = useState(false)
+  const [pin, setPin] = useState(null) // decrypted PIN while it's showing
+  useEffect(() => {
+    if (pin == null) return
+    const id = setTimeout(() => setPin(null), PIN_VISIBLE_MS)
+    return () => clearTimeout(id)
+  }, [pin])
+
+  const unlock = async (code) => {
+    const text = await decryptPin(card.pin, code)
+    if (text == null) return WRONG_CODE
+    setAsking(false)
+    setPin(text)
+  }
+
+  const visible = pin != null
+  return (
+    <div className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-border px-4 py-2">
+      <div className="min-w-0">
+        <div className="text-xs text-gray-500">PIN</div>
+        <div className="break-all font-mono text-lg font-bold text-white">{visible ? pin : '••••'}</div>
+      </div>
+      <button
+        type="button"
+        onClick={() => (visible ? setPin(null) : setAsking(true))}
+        aria-label={`${visible ? 'Hide' : 'Show'} ${card.store} PIN`}
+        className="flex-shrink-0 rounded-xl px-3 py-3 text-sm font-semibold text-accent active:scale-95"
+      >
+        {visible ? 'Hide' : 'Show'}
+      </button>
+      {asking && (
+        <PinPad title={`Unlock ${card.store} PIN`} onSubmit={unlock} onCancel={() => setAsking(false)} />
+      )}
+    </div>
+  )
+}
+
+// PIN in the add/edit form. A saved PIN (`locked`) needs the code before it can
+// be seen or changed, but can be removed without it — the way out if the code is
+// forgotten. Masked with CSS rather than type="password" so browsers don't offer
+// to save it as a login.
+function PinField({ locked, masked, value, onChange, onUnlock, onRemove }) {
+  const [asking, setAsking] = useState(false)
+  if (locked) {
+    return (
+      <div className="flex gap-2">
+        <div className={`${fieldClass} min-w-0`}>••••</div>
+        <Button variant="ghost" aria-label="Unlock PIN" onClick={() => setAsking(true)}>
+          Unlock
+        </Button>
+        <Button variant="ghost" aria-label="Remove PIN" onClick={onRemove}>
+          Remove
+        </Button>
+        {asking && (
+          <PinPad
+            title="Unlock PIN"
+            hint="Forgot it? Codes can’t be recovered. Remove the PIN from each card, then add it again with a new code."
+            onSubmit={onUnlock}
+            onCancel={() => setAsking(false)}
+          />
+        )}
+      </div>
+    )
+  }
+  return (
+    <input
+      aria-label="PIN"
+      inputMode="numeric"
+      autoComplete="off"
+      className={fieldClass}
+      style={masked ? { WebkitTextSecurity: 'disc' } : undefined}
+      value={value}
+      onChange={(e) => onChange(e.target.value.replace(/\D/g, '').slice(0, MAX_PIN))}
+    />
+  )
+}
+
+// Asks for the code to encrypt a new PIN with. When another card already has a
+// PIN (`existing`), the code must match it so one code opens them all;
+// otherwise this is the first PIN and the code is chosen here, entered twice.
+function SaveCodePad({ existing, onCode, onCancel }) {
+  const [chosen, setChosen] = useState(null)
+  if (existing) {
+    return (
+      <PinPad
+        title="Enter your code"
+        hint="The same code that unlocks your other PINs."
+        onSubmit={async (code) => {
+          if ((await decryptPin(existing, code)) == null) return WRONG_CODE
+          await onCode(code)
+        }}
+        onCancel={onCancel}
+      />
+    )
+  }
+  return (
+    <PinPad
+      title={chosen ? 'Enter it again' : 'Choose a code'}
+      hint={
+        chosen
+          ? 'Just to make sure it’s right.'
+          : '4–12 digits, used to unlock every PIN. Longer is harder to guess. It can’t be recovered if forgotten.'
+      }
+      onSubmit={async (code) => {
+        if (!chosen) {
+          setChosen(code)
+          return
+        }
+        if (code !== chosen) {
+          setChosen(null)
+          return 'Those didn’t match. Start again.'
+        }
+        await onCode(code)
+      }}
+      onCancel={onCancel}
+    />
   )
 }
 
@@ -393,19 +524,27 @@ function AmountInput(props) {
   )
 }
 
-function GiftCardModal({ draft, setDraft, groups, isExisting, onClose, onSave, onDelete }) {
+function GiftCardModal({ draft, setDraft, cards, groups, isExisting, onClose, onSave, onDelete }) {
   const [confirming, setConfirming] = useState(false)
+  const [pinText, setPinText] = useState('') // decrypted PIN being typed/edited
+  const [code, setCode] = useState(null) // known once a saved PIN is unlocked
+  const [askingCode, setAskingCode] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const locked = Boolean(draft.pin) && code == null
   const set = (patch) => setDraft({ ...draft, ...patch })
   const store = draft.store.trim()
   const balance = parseAmount(draft.balance)
   const original = parseAmount(draft.original)
   const originalOk = draft.original === '' || original != null
-  const valid = store && balance != null && originalOk
+  const valid = store && balance != null && originalOk && !saving
+  // A saved PIN to check the code against. This card's own counts unless it was
+  // just removed.
+  const existingPin = draft.pin || cards.find((c) => c.pin && c.id !== draft.id)?.pin
 
-  const save = () => {
-    if (!valid) return
+  const saveWithPin = (pin) =>
     onSave({
       ...draft,
+      pin,
       store,
       balance,
       // A new card's starting value defaults to its balance, so spending shows
@@ -414,6 +553,21 @@ function GiftCardModal({ draft, setDraft, groups, isExisting, onClose, onSave, o
       note: draft.note.trim(),
       group: matchExisting(draft.group, groups),
     })
+  const encryptAndSave = async (withCode) => saveWithPin(await encryptPin(pinText, withCode))
+  const save = async () => {
+    if (!valid) return
+    if (locked) saveWithPin(draft.pin)
+    else if (!pinText) saveWithPin(null)
+    else if (code) {
+      setSaving(true)
+      await encryptAndSave(code)
+    } else setAskingCode(true)
+  }
+  const unlockPin = async (entered) => {
+    const text = await decryptPin(draft.pin, entered)
+    if (text == null) return WRONG_CODE
+    setPinText(text)
+    setCode(entered)
   }
 
   return (
@@ -488,6 +642,16 @@ function GiftCardModal({ draft, setDraft, groups, isExisting, onClose, onSave, o
             onChange={(e) => set({ last4: e.target.value.replace(/\D/g, '').slice(0, 4) })}
           />
         </Field>
+        <Field label="PIN (optional)">
+          <PinField
+            locked={locked}
+            masked={code == null}
+            value={pinText}
+            onChange={setPinText}
+            onUnlock={unlockPin}
+            onRemove={() => set({ pin: null })}
+          />
+        </Field>
         <Field label="Note (optional)">
           <input
             aria-label="Note"
@@ -508,9 +672,16 @@ function GiftCardModal({ draft, setDraft, groups, isExisting, onClose, onSave, o
         />
       </div>
       <p className="mt-4 text-xs text-gray-500">
-        Keep full card numbers and PINs off this page — anyone who can open Home Center could use
-        them.
+        Don’t put the full card number anywhere on this page. PINs are encrypted with your code, but
+        everything else here is not.
       </p>
+      {askingCode && (
+        <SaveCodePad
+          existing={existingPin}
+          onCode={encryptAndSave}
+          onCancel={() => setAskingCode(false)}
+        />
+      )}
       <ConfirmDialog
         open={confirming}
         title="Delete gift card?"

@@ -47,8 +47,11 @@ touch targets and no hover-only interactions.
   checklist. A completion summary ring sits atop each list.
 - **Inventory** — what the household has on hand. *Gift Cards* tracks each card's
   balance, with a total, a Spend button that deducts purchases, and expiry
-  warnings (last 4 digits only — never store full numbers or PINs, see the
-  security note below). *Items* counts anything else, listed by where it's kept.
+  warnings. A card's PIN can be saved, encrypted with a code chosen on a number
+  pad the first time (the code itself is never stored, so it can't be recovered).
+  Short codes can be guessed by someone with a copy of the data, and nothing else
+  is encrypted, so never save full card numbers (see the security note below).
+  *Items* counts anything else, listed by where it's kept.
   Both can have a color, an icon, and a group to filter by.
 
 All data (goals, meals, events, smart-home state, watchlists) is stored in
