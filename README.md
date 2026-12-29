@@ -48,7 +48,8 @@ touch targets and no hover-only interactions.
 - **Inventory** — what the household has on hand. *Gift Cards* tracks each card's
   balance, with a total, a Spend button that deducts purchases, and expiry
   warnings. A card's number and access code are encrypted with the household code
-  (see Privacy) and only show while unlocked. Nothing else is encrypted.
+  (see Privacy) and shown per card, or all at once with the sidebar's Unlock. The number's last 4
+  digits stay visible. Nothing else is encrypted.
   *Items* counts anything else, listed by where it's kept.
   Both can have a color, an icon, and a group to filter by.
 - **Privacy** — one household code, set in Settings → Privacy, for everything

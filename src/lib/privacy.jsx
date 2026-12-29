@@ -27,12 +27,13 @@ const PrivacyContext = createContext(null)
 export function PrivacyProvider({ children }) {
   const [lock, setLock] = useLocalState('privacy-lock', null)
   const [cards, setCards] = useLocalState('gift-cards', NO_CARDS)
-  const [session, setSession] = useState(null) // { code, check } once entered
-  const [request, setRequest] = useState(null) // open pad: { change, resolve }
+  const [session, setSession] = useState(null) // { code, check, showAll } once entered
+  const [request, setRequest] = useState(null) // open pad: { change, showAll, resolve }
 
   // Changing the code on any device replaces `check`, which locks the others.
   const unlocked = Boolean(lock && session?.check === lock.check.data)
   const code = unlocked ? session.code : null
+  const showAll = unlocked && Boolean(session.showAll)
   const openSecret = useCallback((saved) => decryptSecret(saved, code), [code])
   const sealSecret = (text) => encryptSecret(text, code, lock.check.salt)
   const isHidden = (pageId) => !unlocked && Boolean(lock?.pages.includes(pageId))
@@ -62,15 +63,18 @@ export function PrivacyProvider({ children }) {
     }
   }, [unlocked])
 
-  const openPad = (change) =>
+  const openPad = (options) =>
     new Promise((resolve) => {
       request?.resolve(null)
-      setRequest({ change, resolve })
+      setRequest({ ...options, resolve })
     })
   // Resolves to the code, asking for it (or for a first one) when needed; null
   // if the pad is cancelled.
-  const requestUnlock = () => (unlocked ? Promise.resolve(code) : openPad(false))
-  const changeCode = () => openPad(true)
+  const requestUnlock = () => (unlocked ? Promise.resolve(code) : openPad({}))
+  // The sidebar's Unlock also shows every gift card's details; unlocking from
+  // anywhere else leaves each card to be opened with its own button.
+  const unlockAll = () => openPad({ showAll: true })
+  const changeCode = () => openPad({ change: true, showAll })
 
   const finish = (result) => {
     request.resolve(result)
@@ -78,7 +82,7 @@ export function PrivacyProvider({ children }) {
   }
   const enterCode = async (entered) => {
     if ((await decryptSecret(lock.check, entered)) !== CHECK_WORD) return WRONG_CODE
-    setSession({ code: entered, check: lock.check.data })
+    setSession({ code: entered, check: lock.check.data, showAll: request.showAll })
     finish(entered)
   }
   // Secrets saved before there was an app-wide code already have one: adopt it.
@@ -107,7 +111,7 @@ export function PrivacyProvider({ children }) {
       }
     }
     setLock((l) => ({ pages: [], ...l, check }))
-    setSession({ code: entered, check: check.data })
+    setSession({ code: entered, check: check.data, showAll: request.showAll })
     finish(entered)
   }
 
@@ -140,6 +144,8 @@ export function PrivacyProvider({ children }) {
         openSecret,
         sealSecret,
         requestUnlock,
+        unlockAll,
+        showAll,
         changeCode,
         lockNow: () => setSession(null),
         privatePages: lock?.pages ?? [],

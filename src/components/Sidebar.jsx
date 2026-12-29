@@ -92,7 +92,7 @@ export default function Sidebar({ mobileOpen = false, onClose, collapsed = false
   // Menu order/contents are configured on the Settings page (shared via storage).
   const [menuConfig] = useLocalState('menu-config', null, reconcileMenu)
   const hasActiveAlarm = useHasActiveAlarm()
-  const { hasCode, unlocked, isHidden, requestUnlock, lockNow } = usePrivacy()
+  const { hasCode, unlocked, isHidden, unlockAll, lockNow } = usePrivacy()
   const links = menuConfig.menu.map((id) => pageById[id]).filter(Boolean)
 
   return (
@@ -154,7 +154,7 @@ export default function Sidebar({ mobileOpen = false, onClose, collapsed = false
           {hasCode && (
             <button
               type="button"
-              onClick={unlocked ? lockNow : requestUnlock}
+              onClick={unlocked ? lockNow : unlockAll}
               className={`flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-semibold active:scale-95 ${
                 unlocked ? 'bg-accent/15 text-accent' : 'bg-white/5 text-gray-300'
               }`}
