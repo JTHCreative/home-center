@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { PageHeader } from '../components/Card.jsx'
 import Tabs from '../components/Tabs.jsx'
 import Modal, { Button, fieldClass } from '../components/Modal.jsx'
@@ -629,13 +630,131 @@ function EventChip({ event, category, onOpen }) {
   )
 }
 
+// When an event happens on one particular day. Multi-day timed events only show
+// the end of the range that falls on that day.
+function timeOnDay(e, key) {
+  if (e.allDay) return 'All day'
+  if (!isMultiDay(e)) return `${e.startTime} – ${e.endTime}`
+  if (key === e.startDate) return `From ${e.startTime}`
+  if (key === e.endDate) return `Until ${e.endTime}`
+  return 'All day'
+}
+
+const TOOLTIP_DELAY_MS = 150 // so sweeping the mouse across the grid doesn't flicker
+const TOOLTIP_HOLD_MS = 400 // touch: press and hold, same as the note popups
+const TOOLTIP_MAX_EVENTS = 6
+
+// Floating summary of a day's events, shown on hover (mouse) or press and hold (touch).
+// Rendered in a portal so the calendar's rounded, clipped frame can't cut it off.
+function DayTooltip({ day, events, categories, anchor }) {
+  const ref = useRef(null)
+
+  // Center on the day cell, above it when there's room and otherwise on the
+  // roomier side, always clamped to the screen.
+  useLayoutEffect(() => {
+    const el = ref.current
+    const { offsetWidth: w, offsetHeight: h } = el
+    const gap = 8
+    const edge = 12
+    const roomAbove = anchor.top - gap - edge
+    const roomBelow = window.innerHeight - anchor.bottom - gap - edge
+    const above = roomAbove >= h || roomAbove >= roomBelow
+    const left = anchor.left + anchor.width / 2 - w / 2
+    const top = above ? anchor.top - gap - h : anchor.bottom + gap
+    el.style.left = `${Math.max(edge, Math.min(left, window.innerWidth - w - edge))}px`
+    el.style.top = `${Math.max(edge, Math.min(top, window.innerHeight - h - edge))}px`
+    el.style.transformOrigin = above ? 'bottom center' : 'top center'
+    el.style.setProperty('--tip-shift', above ? '6px' : '-6px')
+  }, [anchor, events])
+
+  const extra = events.length - TOOLTIP_MAX_EVENTS
+  return createPortal(
+    <div
+      ref={ref}
+      role="tooltip"
+      className="day-tooltip pointer-events-none fixed z-40 w-72 max-w-[calc(100vw-24px)] rounded-2xl border border-border bg-surface p-3 shadow-2xl"
+    >
+      <div className="mb-2 flex items-baseline justify-between gap-3">
+        <span className="text-sm font-bold text-white">
+          {day.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' })}
+        </span>
+        <span className="flex-shrink-0 text-xs text-gray-500">
+          {events.length} event{events.length === 1 ? '' : 's'}
+        </span>
+      </div>
+      <ul className="space-y-2">
+        {events.slice(0, TOOLTIP_MAX_EVENTS).map((e) => {
+          const category = catOf(categories, e.category)
+          return (
+            <li key={e.id} className="flex items-center gap-2.5">
+              <span
+                className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg"
+                style={{ backgroundColor: `${category.color}33`, color: category.color }}
+              >
+                <CategoryIcon name={category.icon} className="h-4 w-4" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-medium text-white">{e.title}</span>
+                <span className="block truncate text-xs text-gray-400">
+                  <span className="font-mono">{timeOnDay(e, iso(day))}</span>
+                  {' · '}
+                  <span style={{ color: category.color }}>{category.name}</span>
+                </span>
+              </span>
+            </li>
+          )
+        })}
+      </ul>
+      {extra > 0 && <div className="mt-2 text-xs text-gray-500">+{extra} more</div>}
+    </div>,
+    document.body,
+  )
+}
+
 function MonthView({ cursor, today, events, categories, onAdd, onOpen }) {
+  const [hovered, setHovered] = useState(null) // { key, anchor } of the day being summarized
+  const hoverTimer = useRef(null)
+  const skipClick = useRef(false) // this touch opened or dismissed a summary, so it isn't a tap
+
+  const showTooltip = (key, el, delay, onShow) => {
+    clearTimeout(hoverTimer.current)
+    hoverTimer.current = setTimeout(() => {
+      onShow?.()
+      setHovered({ key, anchor: el.getBoundingClientRect() })
+    }, delay)
+  }
+  const hideTooltip = () => {
+    clearTimeout(hoverTimer.current)
+    setHovered(null)
+  }
+  useEffect(() => () => clearTimeout(hoverTimer.current), [])
+
+  // A touch-opened summary stays up after the finger lifts, until the next tap
+  // anywhere on the page.
+  useEffect(() => {
+    if (!hovered) return
+    const close = () => setHovered(null)
+    document.addEventListener('pointerdown', close)
+    return () => document.removeEventListener('pointerdown', close)
+  }, [hovered])
+
+  const onDayPointerDown = (e, key, hasEvents) => {
+    const touch = e.pointerType !== 'mouse'
+    skipClick.current = touch && hovered !== null
+    hideTooltip()
+    if (touch && hasEvents) {
+      showTooltip(key, e.currentTarget, TOOLTIP_HOLD_MS, () => {
+        skipClick.current = true
+      })
+    }
+  }
+
   const first = new Date(cursor.getFullYear(), cursor.getMonth(), 1)
   const gridStart = startOfWeek(first)
   const days = Array.from({ length: 42 }, (_, i) => addDays(gridStart, i))
 
   return (
-    <div className="scroll-area h-full">
+    <div className="scroll-area h-full" onScroll={hideTooltip}>
       <div className="grid grid-cols-7 border-b border-border">
         {WEEKDAYS.map((d) => (
           <div key={d} className="px-2 py-2 text-center text-xs font-semibold text-gray-500">
@@ -656,6 +775,24 @@ function MonthView({ cursor, today, events, categories, onAdd, onOpen }) {
               key={key}
               type="button"
               onClick={() => onAdd(key)}
+              onPointerEnter={(e) => {
+                if (e.pointerType === 'mouse' && dayEvents.length > 0) {
+                  showTooltip(key, e.currentTarget, TOOLTIP_DELAY_MS)
+                }
+              }}
+              onPointerLeave={(e) => e.pointerType === 'mouse' && hideTooltip()}
+              onPointerDown={(e) => onDayPointerDown(e, key, dayEvents.length > 0)}
+              onPointerUp={() => clearTimeout(hoverTimer.current)}
+              onPointerCancel={() => clearTimeout(hoverTimer.current)}
+              // Capture, so a hold on an event chip doesn't open that event.
+              onClickCapture={(e) => {
+                if (!skipClick.current) return
+                skipClick.current = false
+                e.preventDefault()
+                e.stopPropagation()
+              }}
+              onContextMenu={(e) => e.preventDefault()}
+              style={{ WebkitTouchCallout: 'none', touchAction: 'manipulation' }}
               className={[
                 'min-h-[96px] border-b border-r border-border p-1.5 text-left align-top active:bg-white/5',
                 inMonth ? '' : 'opacity-40',
@@ -677,6 +814,9 @@ function MonthView({ cursor, today, events, categories, onAdd, onOpen }) {
                   <div className="px-2 text-[10px] text-gray-500">+{dayEvents.length - 3} more</div>
                 )}
               </div>
+              {hovered?.key === key && dayEvents.length > 0 && (
+                <DayTooltip day={d} events={dayEvents} categories={categories} anchor={hovered.anchor} />
+              )}
             </button>
           )
         })}
