@@ -132,6 +132,23 @@
     display: none;
   }
 
+  /* Calendar day summary: pops out of the hovered day. --tip-shift (set by
+     DayTooltip) points back toward the day, whichever side it opened on. */
+  .day-tooltip {
+    animation: day-tooltip-in 0.18s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+  }
+  @keyframes day-tooltip-in {
+    from {
+      opacity: 0;
+      transform: translateY(var(--tip-shift, 6px)) scale(0.94);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .day-tooltip {
+      animation: none;
+    }
+  }
+
   /* Today's Meals: when the module is narrow (e.g. a two-column dashboard on an
      iPad), drop the Breakfast/Lunch/Dinner text label — the icon still conveys
      the slot — so the meal name has room instead of being truncated. */
