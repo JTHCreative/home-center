@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
-import { AlarmIcon, GearIcon, MenuIcon } from './Icons.jsx'
+import { AlarmIcon, GearIcon, LockIcon, MenuIcon, UnlockIcon } from './Icons.jsx'
 import { useLocalState } from '../lib/storage.js'
 import { useSettings } from '../lib/settings.jsx'
 import { formatClock } from '../lib/time.js'
 import { pageById, reconcileMenu } from '../lib/menu.js'
+import { usePrivacy } from '../lib/privacy.jsx'
 
 // Pinned to the bottom of the sidebar, below the configurable navigation.
 const SETTINGS_LINK = { to: '/settings', label: 'Settings', Icon: GearIcon }
@@ -91,6 +92,7 @@ export default function Sidebar({ mobileOpen = false, onClose, collapsed = false
   // Menu order/contents are configured on the Settings page (shared via storage).
   const [menuConfig] = useLocalState('menu-config', null, reconcileMenu)
   const hasActiveAlarm = useHasActiveAlarm()
+  const { hasCode, unlocked, isHidden, requestUnlock, lockNow } = usePrivacy()
   const links = menuConfig.menu.map((id) => pageById[id]).filter(Boolean)
 
   return (
@@ -127,10 +129,11 @@ export default function Sidebar({ mobileOpen = false, onClose, collapsed = false
 
         {/* Navigation */}
         <nav className="flex flex-1 flex-col gap-1 p-3">
-          {links.map(({ to, label, Icon }) => (
+          {links.map(({ id, to, label, Icon }) => (
             <NavLink key={to} to={to} className={navLinkClass} onClick={onClose}>
               <Icon className="h-6 w-6 flex-shrink-0" />
-              <span>{label}</span>
+              <span className="flex-1">{label}</span>
+              {isHidden(id) && <LockIcon className="h-4 w-4 flex-shrink-0 text-gray-500" />}
             </NavLink>
           ))}
 
@@ -145,7 +148,22 @@ export default function Sidebar({ mobileOpen = false, onClose, collapsed = false
           </NavLink>
         </nav>
 
-        <div className="px-6 py-4 text-xs text-gray-600">Home Center</div>
+        <div className="flex items-center justify-between px-6 py-2 text-xs text-gray-600">
+          <span className="py-2">Home Center</span>
+          {/* One tap to hide (or reveal) everything private. */}
+          {hasCode && (
+            <button
+              type="button"
+              onClick={unlocked ? lockNow : requestUnlock}
+              className={`flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-semibold active:scale-95 ${
+                unlocked ? 'bg-accent/15 text-accent' : 'bg-white/5 text-gray-300'
+              }`}
+            >
+              {unlocked ? <UnlockIcon className="h-4 w-4" /> : <LockIcon className="h-4 w-4" />}
+              {unlocked ? 'Lock' : 'Unlock'}
+            </button>
+          )}
+        </div>
       </aside>
     </>
   )

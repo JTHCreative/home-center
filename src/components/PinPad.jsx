@@ -79,7 +79,7 @@ export default function PinPad({ title, hint, onSubmit, onCancel }) {
           ))}
         </div>
         <p role="status" className={`mt-3 h-5 text-center text-sm ${busy ? 'text-gray-400' : 'text-loss'}`}>
-          {busy ? 'Checking…' : error}
+          {busy ? 'One moment…' : error}
         </p>
         <div className="mt-3 grid grid-cols-3 gap-3">
           {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => (

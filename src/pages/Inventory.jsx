@@ -5,11 +5,11 @@ import DateField from '../components/DateField.jsx'
 import { PlusIcon, TrashIcon } from '../components/Icons.jsx'
 import { MEMBER_COLORS } from '../components/Member.jsx'
 import Modal, { Button, fieldClass } from '../components/Modal.jsx'
-import PinPad from '../components/PinPad.jsx'
 import Tabs from '../components/Tabs.jsx'
 import { isoDate, parseLocalDate } from '../lib/dates.js'
 import { INVENTORY_ICONS, distinct, matchExisting } from '../lib/inventory.js'
 import { MAX_PIN, decryptPin, encryptPin } from '../lib/pinCrypto.js'
+import { usePrivacy } from '../lib/privacy.jsx'
 import { useLocalState } from '../lib/storage.js'
 
 const TABS = [
@@ -98,18 +98,28 @@ function SuggestField({ label, name, value, options, placeholder, onChange }) {
   )
 }
 
-function AppearanceFields({ draft, set, groups, fallbackIcon, groupHint }) {
+function AppearanceFields({ draft, set, groups, fallbackIcon }) {
   const icon = INVENTORY_ICONS[draft.icon] ? draft.icon : fallbackIcon
   return (
     <>
-      <SuggestField
-        label="Group (optional)"
-        name="Group"
-        value={draft.group || ''}
-        options={groups}
-        placeholder={groupHint}
-        onChange={(group) => set({ group })}
-      />
+      <Field label="Group (optional)">
+        <select
+          aria-label="Group"
+          className={fieldClass}
+          value={draft.group || ''}
+          onChange={(e) => set({ group: e.target.value })}
+        >
+          <option value="">No group</option>
+          {groups.map((g) => (
+            <option key={g} value={g}>
+              {g}
+            </option>
+          ))}
+        </select>
+        {groups.length === 0 && (
+          <p className="mt-1 text-xs text-gray-500">Create groups with “Add Group” on the Inventory page.</p>
+        )}
+      </Field>
       <Field label="Color">
         <div className="flex flex-wrap gap-2">
           {['', ...MEMBER_COLORS].map((c) => {
@@ -157,34 +167,113 @@ function AppearanceFields({ draft, set, groups, fallbackIcon, groupHint }) {
   )
 }
 
-// Selected group ('' = All) for a list. Falls back to All if the group empties
-// out, e.g. its last card was deleted or moved.
-function useGroupFilter(list) {
+// Groups for a list, and the one selected ('' = All, also the fallback if the
+// selected group goes away). Created groups are saved under `key` so they exist
+// before anything is in them; names found only on entries count too.
+function useGroups(key, list) {
+  const [created, setCreated] = useLocalState(key, [])
   const [picked, setPicked] = useState('')
-  const groups = distinct(list, 'group')
+  const groups = distinct([...list, ...created.map((group) => ({ group }))], 'group')
   const group = groups.includes(picked) ? picked : ''
   const shown = group ? list.filter((x) => x.group === group) : list
-  return { groups, group, setGroup: setPicked, shown }
+  return {
+    groups,
+    group,
+    shown,
+    setGroup: setPicked,
+    addGroup: (text) => {
+      const name = matchExisting(text, groups)
+      if (!groups.includes(name)) setCreated((c) => [...c, name])
+      setPicked(name)
+    },
+    deleteGroup: (name) => setCreated((c) => c.filter((g) => g !== name)),
+  }
 }
 
-function GroupFilter({ groups, group, onChange }) {
-  if (groups.length === 0) return null
+function GroupBar({ groups, group, setGroup, addGroup }) {
+  const [adding, setAdding] = useState(false)
   return (
-    <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Filter by group">
-      {['', ...groups].map((g) => (
-        <button
-          key={g}
-          type="button"
-          aria-pressed={g === group}
-          onClick={() => onChange(g)}
-          className={`max-w-full truncate rounded-xl px-5 py-3 text-sm font-semibold active:scale-[0.97] ${
-            g === group ? 'bg-accent/15 text-accent shadow-glow' : 'bg-white/5 text-gray-400'
-          }`}
-        >
-          {g || 'All'}
-        </button>
-      ))}
+    <div className="mb-4 flex items-start justify-between gap-3">
+      <div className="flex min-w-0 flex-wrap gap-2" role="group" aria-label="Filter by group">
+        {['', ...groups].map((g) => (
+          <button
+            key={g}
+            type="button"
+            aria-pressed={g === group}
+            onClick={() => setGroup(g)}
+            className={`max-w-full truncate rounded-xl px-5 py-3 text-sm font-semibold active:scale-[0.97] ${
+              g === group ? 'bg-accent/15 text-accent shadow-glow' : 'bg-white/5 text-gray-400'
+            }`}
+          >
+            {g || 'All'}
+          </button>
+        ))}
+      </div>
+      <button
+        type="button"
+        onClick={() => setAdding(true)}
+        className="flex flex-shrink-0 items-center gap-2 rounded-xl border border-dashed border-border px-4 py-3 text-sm font-semibold text-gray-300 active:scale-[0.97]"
+      >
+        <PlusIcon className="h-4 w-4" /> Add Group
+      </button>
+      {adding && (
+        <AddGroupModal
+          onClose={() => setAdding(false)}
+          onAdd={(name) => {
+            addGroup(name)
+            setAdding(false)
+          }}
+        />
+      )}
     </div>
+  )
+}
+
+function AddGroupModal({ onClose, onAdd }) {
+  const [name, setName] = useState('')
+  // "All" is the filter that shows everything.
+  const valid = name.trim() && name.trim().toLowerCase() !== 'all'
+  const add = () => valid && onAdd(name)
+  return (
+    <Modal
+      open
+      size="narrow"
+      onClose={onClose}
+      title="New Group"
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button onClick={add} disabled={!valid} className="disabled:opacity-40">
+            Create
+          </Button>
+        </>
+      }
+    >
+      <Field label="Group name">
+        <input
+          autoFocus
+          aria-label="Group name"
+          className={fieldClass}
+          placeholder="e.g. Restaurants"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && add()}
+        />
+      </Field>
+    </Modal>
+  )
+}
+
+function EmptyGroup({ group, onDelete }) {
+  return (
+    <Card className="mt-6 flex flex-wrap items-center justify-between gap-4 text-sm text-gray-500">
+      Nothing in {group} yet.
+      <Button variant="ghost" onClick={onDelete}>
+        Delete Group
+      </Button>
+    </Card>
   )
 }
 
@@ -194,9 +283,8 @@ function GroupFilter({ groups, group, onChange }) {
 // dollars; `original` is null and `expires` is '' when unknown. Deliberately no
 // full card number: app state is readable by anyone with the project config (see
 // README), and a full number plus the PIN is all it takes to spend a card.
-// `pin` is encrypted with a code the household picks (see pinCrypto.js), or null.
+// `pin` is encrypted with the household code (see privacy.jsx), or null.
 const PIN_VISIBLE_MS = 30_000 // a revealed PIN hides itself again after this
-const WRONG_CODE = 'Wrong code. Try again.'
 
 const money = (n) => n.toLocaleString(undefined, { style: 'currency', currency: 'USD' })
 const toCents = (n) => Math.round(n * 100) / 100
@@ -230,7 +318,8 @@ function GiftCards() {
   const [draft, setDraft] = useState(null) // card being added/edited, amounts as text
   const [spendId, setSpendId] = useState(null)
 
-  const { groups, group, setGroup, shown } = useGroupFilter(cards)
+  const filter = useGroups('gift-card-groups', cards)
+  const { groups, group, shown } = filter
 
   const sorted = [...shown].sort(byExpiryThenStore)
   const withValue = sorted.filter((c) => c.balance > 0)
@@ -278,7 +367,7 @@ function GiftCards() {
 
   return (
     <>
-      <GroupFilter groups={groups} group={group} onChange={setGroup} />
+      <GroupBar {...filter} />
       <Card className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <div className="break-words text-sm text-gray-400">
@@ -293,7 +382,10 @@ function GiftCards() {
         <AddButton onClick={openNew}>Add Gift Card</AddButton>
       </Card>
 
-      {cards.length === 0 && (
+      {group && shown.length === 0 && (
+        <EmptyGroup group={group} onDelete={() => filter.deleteGroup(group)} />
+      )}
+      {!group && cards.length === 0 && (
         <Card className="mt-6 text-sm text-gray-500">
           No gift cards yet. Tap “Add Gift Card” to enter a store and how much is on it. When you use
           one, tap “Spend” and the balance is updated for you.
@@ -307,7 +399,6 @@ function GiftCards() {
         <GiftCardModal
           draft={draft}
           setDraft={setDraft}
-          cards={cards}
           groups={groups}
           isExisting={cards.some((c) => c.id === draft.id)}
           onClose={() => setDraft(null)}
@@ -388,42 +479,48 @@ function GiftCard({ card, onEdit, onSpend }) {
   )
 }
 
-// PIN row on a card: dots until the code is entered, then hidden again after a
-// short while (or on a tap of Hide).
+const OTHER_CODE = 'Saved with a different code. Remove it and add it again.'
+
+// PIN row on a card: dots until Show is tapped (which asks for the household
+// code if locked), then hidden again after a short while.
 function CardPin({ card }) {
-  const [asking, setAsking] = useState(false)
+  const { unlocked, requestUnlock } = usePrivacy()
   const [pin, setPin] = useState(null) // decrypted PIN while it's showing
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
   useEffect(() => {
     if (pin == null) return
     const id = setTimeout(() => setPin(null), PIN_VISIBLE_MS)
     return () => clearTimeout(id)
   }, [pin])
 
-  const unlock = async (code) => {
+  const show = async () => {
+    const code = await requestUnlock()
+    if (!code) return
+    setBusy(true)
     const text = await decryptPin(card.pin, code)
-    if (text == null) return WRONG_CODE
-    setAsking(false)
+    setBusy(false)
     setPin(text)
+    setError(text == null ? OTHER_CODE : '')
   }
 
-  const visible = pin != null
+  const visible = unlocked && pin != null
   return (
     <div className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-border px-4 py-2">
       <div className="min-w-0">
         <div className="text-xs text-gray-500">PIN</div>
         <div className="break-all font-mono text-lg font-bold text-white">{visible ? pin : '••••'}</div>
+        {error && <div className="text-xs text-loss">{error}</div>}
       </div>
       <button
         type="button"
-        onClick={() => (visible ? setPin(null) : setAsking(true))}
+        onClick={() => (visible ? setPin(null) : show())}
+        disabled={busy}
         aria-label={`${visible ? 'Hide' : 'Show'} ${card.store} PIN`}
-        className="flex-shrink-0 rounded-xl px-3 py-3 text-sm font-semibold text-accent active:scale-95"
+        className="flex-shrink-0 rounded-xl px-3 py-3 text-sm font-semibold text-accent active:scale-95 disabled:opacity-40"
       >
         {visible ? 'Hide' : 'Show'}
       </button>
-      {asking && (
-        <PinPad title={`Unlock ${card.store} PIN`} onSubmit={unlock} onCancel={() => setAsking(false)} />
-      )}
     </div>
   )
 }
@@ -432,27 +529,21 @@ function CardPin({ card }) {
 // be seen or changed, but can be removed without it — the way out if the code is
 // forgotten. Masked with CSS rather than type="password" so browsers don't offer
 // to save it as a login.
-function PinField({ locked, masked, value, onChange, onUnlock, onRemove }) {
-  const [asking, setAsking] = useState(false)
+function PinField({ locked, masked, error, value, onChange, onUnlock, onRemove }) {
   if (locked) {
     return (
-      <div className="flex gap-2">
-        <div className={`${fieldClass} min-w-0`}>••••</div>
-        <Button variant="ghost" aria-label="Unlock PIN" onClick={() => setAsking(true)}>
-          Unlock
-        </Button>
-        <Button variant="ghost" aria-label="Remove PIN" onClick={onRemove}>
-          Remove
-        </Button>
-        {asking && (
-          <PinPad
-            title="Unlock PIN"
-            hint="Forgot it? Codes can’t be recovered. Remove the PIN from each card, then add it again with a new code."
-            onSubmit={onUnlock}
-            onCancel={() => setAsking(false)}
-          />
-        )}
-      </div>
+      <>
+        <div className="flex gap-2">
+          <div className={`${fieldClass} min-w-0`}>••••</div>
+          <Button variant="ghost" aria-label="Unlock PIN" onClick={onUnlock}>
+            Unlock
+          </Button>
+          <Button variant="ghost" aria-label="Remove PIN" onClick={onRemove}>
+            Remove
+          </Button>
+        </div>
+        {error && <p className="mt-1 text-xs text-loss">{error}</p>}
+      </>
     )
   }
   return (
@@ -464,48 +555,6 @@ function PinField({ locked, masked, value, onChange, onUnlock, onRemove }) {
       style={masked ? { WebkitTextSecurity: 'disc' } : undefined}
       value={value}
       onChange={(e) => onChange(e.target.value.replace(/\D/g, '').slice(0, MAX_PIN))}
-    />
-  )
-}
-
-// Asks for the code to encrypt a new PIN with. When another card already has a
-// PIN (`existing`), the code must match it so one code opens them all;
-// otherwise this is the first PIN and the code is chosen here, entered twice.
-function SaveCodePad({ existing, onCode, onCancel }) {
-  const [chosen, setChosen] = useState(null)
-  if (existing) {
-    return (
-      <PinPad
-        title="Enter your code"
-        hint="The same code that unlocks your other PINs."
-        onSubmit={async (code) => {
-          if ((await decryptPin(existing, code)) == null) return WRONG_CODE
-          await onCode(code)
-        }}
-        onCancel={onCancel}
-      />
-    )
-  }
-  return (
-    <PinPad
-      title={chosen ? 'Enter it again' : 'Choose a code'}
-      hint={
-        chosen
-          ? 'Just to make sure it’s right.'
-          : '4–12 digits, used to unlock every PIN. Longer is harder to guess. It can’t be recovered if forgotten.'
-      }
-      onSubmit={async (code) => {
-        if (!chosen) {
-          setChosen(code)
-          return
-        }
-        if (code !== chosen) {
-          setChosen(null)
-          return 'Those didn’t match. Start again.'
-        }
-        await onCode(code)
-      }}
-      onCancel={onCancel}
     />
   )
 }
@@ -524,22 +573,20 @@ function AmountInput(props) {
   )
 }
 
-function GiftCardModal({ draft, setDraft, cards, groups, isExisting, onClose, onSave, onDelete }) {
+function GiftCardModal({ draft, setDraft, groups, isExisting, onClose, onSave, onDelete }) {
   const [confirming, setConfirming] = useState(false)
   const [pinText, setPinText] = useState('') // decrypted PIN being typed/edited
-  const [code, setCode] = useState(null) // known once a saved PIN is unlocked
-  const [askingCode, setAskingCode] = useState(false)
+  const [opened, setOpened] = useState(false) // a saved PIN has been decrypted
+  const [pinError, setPinError] = useState('')
+  const { requestUnlock } = usePrivacy()
   const [saving, setSaving] = useState(false)
-  const locked = Boolean(draft.pin) && code == null
+  const locked = Boolean(draft.pin) && !opened
   const set = (patch) => setDraft({ ...draft, ...patch })
   const store = draft.store.trim()
   const balance = parseAmount(draft.balance)
   const original = parseAmount(draft.original)
   const originalOk = draft.original === '' || original != null
   const valid = store && balance != null && originalOk && !saving
-  // A saved PIN to check the code against. This card's own counts unless it was
-  // just removed.
-  const existingPin = draft.pin || cards.find((c) => c.pin && c.id !== draft.id)?.pin
 
   const saveWithPin = (pin) =>
     onSave({
@@ -551,23 +598,28 @@ function GiftCardModal({ draft, setDraft, cards, groups, isExisting, onClose, on
       // progress. Clearing the field on an existing card leaves it unknown.
       original: original ?? (isExisting ? null : balance),
       note: draft.note.trim(),
-      group: matchExisting(draft.group, groups),
     })
-  const encryptAndSave = async (withCode) => saveWithPin(await encryptPin(pinText, withCode))
   const save = async () => {
     if (!valid) return
     if (locked) saveWithPin(draft.pin)
     else if (!pinText) saveWithPin(null)
-    else if (code) {
+    else {
+      const code = await requestUnlock()
+      if (!code) return
       setSaving(true)
-      await encryptAndSave(code)
-    } else setAskingCode(true)
+      saveWithPin(await encryptPin(pinText, code))
+    }
   }
-  const unlockPin = async (entered) => {
-    const text = await decryptPin(draft.pin, entered)
-    if (text == null) return WRONG_CODE
+  const unlockPin = async () => {
+    const code = await requestUnlock()
+    if (!code) return
+    const text = await decryptPin(draft.pin, code)
+    if (text == null) {
+      setPinError(OTHER_CODE)
+      return
+    }
     setPinText(text)
-    setCode(entered)
+    setOpened(true)
   }
 
   return (
@@ -645,7 +697,8 @@ function GiftCardModal({ draft, setDraft, cards, groups, isExisting, onClose, on
         <Field label="PIN (optional)">
           <PinField
             locked={locked}
-            masked={code == null}
+            masked={!opened}
+            error={pinError}
             value={pinText}
             onChange={setPinText}
             onUnlock={unlockPin}
@@ -668,20 +721,12 @@ function GiftCardModal({ draft, setDraft, cards, groups, isExisting, onClose, on
           set={set}
           groups={groups}
           fallbackIcon="gift"
-          groupHint="e.g. Restaurants, Clothes"
         />
       </div>
       <p className="mt-4 text-xs text-gray-500">
         Don’t put the full card number anywhere on this page. PINs are encrypted with your code, but
         everything else here is not.
       </p>
-      {askingCode && (
-        <SaveCodePad
-          existing={existingPin}
-          onCode={encryptAndSave}
-          onCancel={() => setAskingCode(false)}
-        />
-      )}
       <ConfirmDialog
         open={confirming}
         title="Delete gift card?"
@@ -754,7 +799,8 @@ function Items() {
   const [items, setItems] = useLocalState('inventory-items', [])
   const [draft, setDraft] = useState(null) // item being added/edited, qty as text
 
-  const { groups, group, setGroup, shown } = useGroupFilter(items)
+  const filter = useGroups('inventory-item-groups', items)
+  const { groups, group, shown } = filter
   const locations = distinct(items, 'location')
   const sections = [...locations, '']
     .map((location) => ({
@@ -770,7 +816,7 @@ function Items() {
 
   return (
     <>
-      <GroupFilter groups={groups} group={group} onChange={setGroup} />
+      <GroupBar {...filter} />
       <Card className="flex flex-wrap items-center justify-between gap-4">
         <div className="text-sm text-gray-400">
           {shown.length} {shown.length === 1 ? 'item' : 'items'} {group ? `in ${group}` : 'tracked'}
@@ -792,7 +838,10 @@ function Items() {
         </AddButton>
       </Card>
 
-      {items.length === 0 && (
+      {group && shown.length === 0 && (
+        <EmptyGroup group={group} onDelete={() => filter.deleteGroup(group)} />
+      )}
+      {!group && items.length === 0 && (
         <Card className="mt-6 text-sm text-gray-500">
           Nothing here yet. Tap “Add Item” to track anything else you keep on hand — batteries, light
           bulbs, paper towels — with a count and where it’s stored.
@@ -877,7 +926,6 @@ function ItemModal({ draft, setDraft, locations, groups, isExisting, onClose, on
       name,
       qty: Number(draft.qty),
       location: matchExisting(draft.location, locations),
-      group: matchExisting(draft.group, groups),
     })
 
   return (
@@ -938,7 +986,6 @@ function ItemModal({ draft, setDraft, locations, groups, isExisting, onClose, on
           set={set}
           groups={groups}
           fallbackIcon="box"
-          groupHint="e.g. Cleaning, Tools"
         />
       </div>
       <ConfirmDialog

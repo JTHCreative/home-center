@@ -28,6 +28,8 @@ import { useLocalState } from '../lib/storage.js'
 import { fetchQuotes, hasFinnhubKey } from '../lib/finnhub.js'
 import { directionsUrl, embedMapUrl, fetchTravelTime, hasGoogleMapsKey } from '../lib/googleMaps.js'
 import { describeWeather, fetchWeather, geocode } from '../lib/weather.js'
+import { LockedNotice } from '../components/PrivatePage.jsx'
+import { usePrivacy } from '../lib/privacy.jsx'
 import { parseLocalDate } from '../lib/dates.js'
 import {
   getDevices as spotifyGetDevices,
@@ -121,6 +123,17 @@ const MODULE_ROUTES = {
   goals: '/goals',
   habits: '/habits',
   calendar: '/calendar',
+}
+
+// The page each module's data belongs to: a private page hides its module too.
+const MODULE_PAGES = {
+  meals: 'meals',
+  smarthome: 'smart-home',
+  stocks: 'stocks',
+  goals: 'goals',
+  habits: 'habits',
+  calendar: 'calendar',
+  traffic: 'traffic',
 }
 
 function defaultSettings(type) {
@@ -2311,18 +2324,23 @@ export default function Dashboard() {
 
   const today = new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })
   const visible = editing ? modules : modules.filter((m) => m.enabled)
-  const configModule = modules.find((m) => m.id === configFor) || null
+  const { isHidden, requestUnlock } = usePrivacy()
+  const isLocked = (m) => isHidden(MODULE_PAGES[m.type])
+  const configModule = modules.find((m) => m.id === configFor && !isLocked(m)) || null
 
   const renderCard = (m, handleProps) => {
     const meta = MODULE_TYPES[m.type]
-    const body = m.enabled ? (
+    const locked = isLocked(m)
+    const body = m.enabled && locked ? (
+      <LockedNotice>This is private.</LockedNotice>
+    ) : m.enabled ? (
       <ModuleBody module={m} />
     ) : (
       <p className="text-sm text-gray-500">Hidden — toggle to show this on your dashboard.</p>
     )
     // Some modules open their full page when tapped (works even if that page
     // isn't in the menu); Traffic's `m` identifies which route to show.
-    const onOpen = !m.enabled
+    const onOpen = !m.enabled || locked
       ? undefined
       : m.type === 'traffic'
         ? () => navigate(`/traffic?m=${m.id}`)
@@ -2331,14 +2349,16 @@ export default function Dashboard() {
           : undefined
     return (
       <ModuleCard
-        title={moduleTitle(m)}
+        title={locked ? meta.title : moduleTitle(m)}
         enabled={m.enabled}
         editing={editing}
         hasConfig={meta.configurable}
         canRemove={meta.multi}
         dragHandleProps={handleProps}
         onToggle={(on) => setEnabled(m.id, on)}
-        onConfigure={() => setConfigFor(m.id)}
+        onConfigure={async () => {
+          if (!locked || (await requestUnlock())) setConfigFor(m.id)
+        }}
         onRemove={() => removeModule(m.id)}
         onOpen={onOpen}
       >

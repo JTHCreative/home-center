@@ -19,6 +19,7 @@ import Inventory from './pages/Inventory.jsx'
 import Settings from './pages/Settings.jsx'
 import Alarms from './pages/Alarms.jsx'
 import Traffic from './pages/Traffic.jsx'
+import PrivatePage from './components/PrivatePage.jsx'
 import AlarmManager from './components/AlarmManager.jsx'
 
 export default function App() {
@@ -69,15 +70,15 @@ export default function App() {
           <ErrorBoundary resetKey={location.pathname}>
             <Routes>
               <Route path="/" element={<Navigate to="/dashboard" replace />} />
-              <Route path="/dashboard" element={<Dashboard />} />
-              <Route path="/smart-home" element={<SmartHome />} />
-              <Route path="/stocks" element={<Stocks />} />
-              <Route path="/calendar" element={<Calendar />} />
-              <Route path="/meals" element={<Meals />} />
-              <Route path="/goals" element={<Goals />} />
-              <Route path="/habits" element={<Habits />} />
-              <Route path="/traffic" element={<Traffic />} />
-              <Route path="/inventory" element={<Inventory />} />
+              <Route path="/dashboard" element={<PrivatePage id="dashboard"><Dashboard /></PrivatePage>} />
+              <Route path="/smart-home" element={<PrivatePage id="smart-home"><SmartHome /></PrivatePage>} />
+              <Route path="/stocks" element={<PrivatePage id="stocks"><Stocks /></PrivatePage>} />
+              <Route path="/calendar" element={<PrivatePage id="calendar"><Calendar /></PrivatePage>} />
+              <Route path="/meals" element={<PrivatePage id="meals"><Meals /></PrivatePage>} />
+              <Route path="/goals" element={<PrivatePage id="goals"><Goals /></PrivatePage>} />
+              <Route path="/habits" element={<PrivatePage id="habits"><Habits /></PrivatePage>} />
+              <Route path="/traffic" element={<PrivatePage id="traffic"><Traffic /></PrivatePage>} />
+              <Route path="/inventory" element={<PrivatePage id="inventory"><Inventory /></PrivatePage>} />
               <Route path="/settings" element={<Settings />} />
               <Route path="/alarms" element={<Alarms />} />
               <Route path="*" element={<Navigate to="/dashboard" replace />} />

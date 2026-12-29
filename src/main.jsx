@@ -2,6 +2,7 @@ import React from 'react'
 import ReactDOM from 'react-dom/client'
 import { HashRouter } from 'react-router-dom'
 import App from './App.jsx'
+import { PrivacyProvider } from './lib/privacy.jsx'
 import { SettingsProvider } from './lib/settings.jsx'
 import './index.css'
 
@@ -25,9 +26,11 @@ if (window.opener && authParams.has('state') && (authParams.has('code') || authP
   ReactDOM.createRoot(document.getElementById('root')).render(
     <React.StrictMode>
       <SettingsProvider>
-        <HashRouter>
-          <App />
-        </HashRouter>
+        <PrivacyProvider>
+          <HashRouter>
+            <App />
+          </HashRouter>
+        </PrivacyProvider>
       </SettingsProvider>
     </React.StrictMode>,
   )

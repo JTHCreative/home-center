@@ -60,7 +60,10 @@ import {
   withChecks,
   withDone,
 } from '../lib/goalItems.js'
+import { usePrivacy } from '../lib/privacy.jsx'
 import { useSettings } from '../lib/settings.jsx'
+
+const NO_EVENTS = [] // while the Calendar page is private and locked
 
 // Section accent palette (tap to pick when creating/editing a section).
 // Nature-inspired Color Design System palette, shared across the app.
@@ -128,7 +131,9 @@ const newItem = () => ({
 export default function Goals() {
   const [sections, setSections] = useLocalState('goals-sections', SEED, migrateColors)
   const [progress, setProgress] = useLocalState('goals-progress', {}) // weekKey -> { items, children }
-  const [calendarEvents] = useLocalState('calendar-events', []) // read-only, shared with Calendar
+  const [allCalendarEvents] = useLocalState('calendar-events', []) // read-only, shared with Calendar
+  const { isHidden } = usePrivacy()
+  const calendarEvents = isHidden('calendar') ? NO_EVENTS : allCalendarEvents
   const [calendarCategories] = useLocalState('calendar-categories', [], migrateColors) // read-only, for colors
   const [members] = useLocalState('meals-members', SEED_MEMBERS, migrateColors) // read-only, for event member circles
   const [habitsRoster] = useLocalState('habits-roster', []) // read-only, for habit sync
