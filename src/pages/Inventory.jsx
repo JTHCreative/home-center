@@ -1,16 +1,19 @@
 import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import Card, { PageHeader } from '../components/Card.jsx'
 import ConfirmDialog from '../components/ConfirmDialog.jsx'
 import DateField from '../components/DateField.jsx'
-import { PlusIcon, TrashIcon } from '../components/Icons.jsx'
+import IconPicker, { LibraryIcon } from '../components/IconPicker.jsx'
+import { BoxIcon, CheckIcon, GiftIcon, PlusIcon, TrashIcon } from '../components/Icons.jsx'
 import { MEMBER_COLORS } from '../components/Member.jsx'
 import Modal, { Button, fieldClass } from '../components/Modal.jsx'
 import Tabs from '../components/Tabs.jsx'
 import { isoDate, parseLocalDate } from '../lib/dates.js'
-import { INVENTORY_ICONS, distinct, matchExisting } from '../lib/inventory.js'
+import { distinct, matchExisting } from '../lib/inventory.js'
 import { CARD_SECRETS, usePrivacy } from '../lib/privacy.jsx'
 import { MAX_SECRET } from '../lib/secrets.js'
 import { useLocalState } from '../lib/storage.js'
+import { useMultiSelect } from '../lib/useMultiSelect.js'
 
 const TABS = [
   { id: 'gift-cards', label: 'Gift Cards' },
@@ -55,16 +58,15 @@ function AddButton({ children, onClick }) {
 }
 
 // Gift cards and items share optional { color, icon, group }. All three may be
-// missing on older records: no color means the theme accent, no icon means the
+// missing on older records: no color means the theme accent, no icon (a Lucide name) means the
 // tab's default, and no group means it only shows under All.
 function ItemIcon({ entry, fallback }) {
-  const Icon = INVENTORY_ICONS[entry.icon] || INVENTORY_ICONS[fallback]
   return (
     <span
       className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-accent/15 text-accent"
       style={entry.color ? { backgroundColor: `${entry.color}26`, color: entry.color } : undefined}
     >
-      <Icon className="h-5 w-5" />
+      <LibraryIcon name={entry.icon} fallback={fallback} className="h-5 w-5" />
     </span>
   )
 }
@@ -98,73 +100,136 @@ function SuggestField({ label, name, value, options, placeholder, onChange }) {
   )
 }
 
-// Icon and Color buttons for the top of an editor. Each opens its own picker,
-// which closes on a pick.
-function AppearanceButtons({ draft, set, fallbackIcon }) {
+// Icon and Color buttons, each opening its own picker, which closes on a pick.
+// Shared by the editors and by the bar for changing several entries at once.
+function AppearanceButtons({ icon, color, fallbackIcon, disabled, onChange }) {
   const [picking, setPicking] = useState(null) // 'icon' | 'color' | null
-  const icon = INVENTORY_ICONS[draft.icon] ? draft.icon : fallbackIcon
-  const Icon = INVENTORY_ICONS[icon]
   const pick = (patch) => {
-    set(patch)
+    onChange(patch)
     setPicking(null)
   }
   const buttonClass =
-    'flex items-center gap-3 rounded-xl bg-white/5 px-4 py-3 text-sm font-semibold text-gray-200 active:scale-95'
+    'flex items-center gap-3 rounded-xl bg-white/5 px-4 py-3 text-sm font-semibold text-gray-200 active:scale-95 disabled:opacity-40'
 
   return (
-    <div className="mb-4 flex gap-3">
-      <button type="button" onClick={() => setPicking('icon')} className={buttonClass}>
-        <Icon className="h-5 w-5 text-accent" style={{ color: draft.color || undefined }} /> Icon
+    <>
+      <button type="button" disabled={disabled} onClick={() => setPicking('icon')} className={buttonClass}>
+        <LibraryIcon
+          name={icon}
+          fallback={fallbackIcon}
+          className="h-5 w-5 text-accent"
+          style={{ color: color || undefined }}
+        />
+        Icon
       </button>
-      <button type="button" onClick={() => setPicking('color')} className={buttonClass}>
-        <span className="h-5 w-5 rounded-full bg-accent" style={{ backgroundColor: draft.color || undefined }} />
+      <button type="button" disabled={disabled} onClick={() => setPicking('color')} className={buttonClass}>
+        <span className="h-5 w-5 rounded-full bg-accent" style={{ backgroundColor: color || undefined }} />
         Color
       </button>
 
-      <Modal open={picking === 'icon'} size="narrow" onClose={() => setPicking(null)} title="Choose an Icon">
-        <div className="flex flex-wrap gap-3">
-          {Object.entries(INVENTORY_ICONS).map(([name, Option]) => {
-            const on = icon === name
-            return (
-              <button
-                key={name}
-                type="button"
-                onClick={() => pick({ icon: name })}
-                aria-label={`Icon ${name}`}
-                aria-pressed={on}
-                className={`flex h-14 w-14 items-center justify-center rounded-xl active:scale-90 ${
-                  on ? 'bg-accent/15 text-accent shadow-glow' : 'bg-white/5 text-gray-400'
-                }`}
-              >
-                <Option className="h-7 w-7" />
-              </button>
-            )
-          })}
-        </div>
-      </Modal>
+      {/* In the body, so the pickers sit above everything wherever the buttons are. */}
+      {createPortal(
+        <>
+          <IconPicker
+            open={picking === 'icon'}
+            value={icon}
+            onPick={(name) => pick({ icon: name })}
+            onClose={() => setPicking(null)}
+          />
+          <Modal open={picking === 'color'} size="narrow" onClose={() => setPicking(null)} title="Choose a Color">
+            <div className="flex flex-wrap gap-4">
+              {['', ...MEMBER_COLORS].map((c) => {
+                const on = (color || '') === c
+                return (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => pick({ color: c })}
+                    aria-label={c ? `Color ${c}` : 'Default color'}
+                    aria-pressed={on}
+                    className="h-12 w-12 rounded-full bg-accent active:scale-90"
+                    style={{
+                      backgroundColor: c || undefined,
+                      outline: on ? '2px solid white' : 'none',
+                      outlineOffset: '2px',
+                    }}
+                  />
+                )
+              })}
+            </div>
+          </Modal>
+        </>,
+        document.body,
+      )}
+    </>
+  )
+}
 
-      <Modal open={picking === 'color'} size="narrow" onClose={() => setPicking(null)} title="Choose a Color">
-        <div className="flex flex-wrap gap-4">
-          {['', ...MEMBER_COLORS].map((c) => {
-            const on = (draft.color || '') === c
-            return (
-              <button
-                key={c}
-                type="button"
-                onClick={() => pick({ color: c })}
-                aria-label={c ? `Color ${c}` : 'Default color'}
-                aria-pressed={on}
-                className="h-12 w-12 rounded-full bg-accent active:scale-90"
-                style={{
-                  backgroundColor: c || undefined,
-                  outline: on ? '2px solid white' : 'none',
-                  outlineOffset: '2px',
-                }}
-              />
-            )
-          })}
-        </div>
-      </Modal>
+const GOLD = '#E3B341'
+
+// Wraps an entry so it can be picked with press-and-hold; gold when selected.
+// `row` keeps the gold inside the edges, for entries that touch each other.
+function Selectable({ id, multi, row = false, className = '', children }) {
+  const { style, ...handlers } = multi.selectProps(id)
+  const on = multi.isSelected(id)
+  return (
+    <div
+      {...handlers}
+      data-selected={on}
+      className={`relative ${className}`}
+      style={{
+        ...style,
+        ...(on && {
+          boxShadow: row ? `inset 0 0 0 2px ${GOLD}` : `0 0 0 2px ${GOLD}, 0 0 16px ${GOLD}55`,
+          backgroundColor: `${GOLD}1A`,
+        }),
+      }}
+    >
+      {children}
+      {on && (
+        <span
+          role="img"
+          aria-label="Selected"
+          className={`absolute z-10 flex h-7 w-7 items-center justify-center rounded-full text-bg ${
+            row ? 'left-2 top-1' : '-right-2 -top-2'
+          }`}
+          style={{ backgroundColor: GOLD }}
+        >
+          <CheckIcon className="h-4 w-4" />
+        </span>
+      )}
+    </div>
+  )
+}
+
+// Shown while selecting: changes every selected entry at once. Works on what's
+// visible, so switching groups never changes entries that aren't on screen.
+function SelectionBar({ multi, shown, fallbackIcon, noun, setList }) {
+  if (!multi.selecting) return null
+  const chosen = shown.filter((x) => multi.isSelected(x.id))
+  const ids = new Set(chosen.map((x) => x.id))
+  // Preview the icon/color only when they all share it.
+  const common = (key) => (new Set(chosen.map((x) => x[key] || '')).size === 1 ? chosen[0][key] : '')
+  return (
+    <div
+      role="toolbar"
+      aria-label="Change selected"
+      className="sticky bottom-0 z-30 mt-6 flex flex-wrap items-center gap-3 rounded-2xl border bg-surface p-3 shadow-lg"
+      style={{ borderColor: GOLD }}
+    >
+      <span className="w-full flex-1 basis-full whitespace-nowrap px-2 text-sm sm:basis-0 font-semibold text-white">
+        {chosen.length > 0 ? `${chosen.length} selected` : `Tap ${noun} to select`}
+      </span>
+      <AppearanceButtons
+        icon={common('icon')}
+        color={common('color')}
+        fallbackIcon={fallbackIcon}
+        disabled={chosen.length === 0}
+        onChange={(patch) => setList((list) => list.map((x) => (ids.has(x.id) ? { ...x, ...patch } : x)))}
+      />
+      <Button className="ml-auto" onClick={multi.stop}>
+        Done
+      </Button>
     </div>
   )
 }
@@ -308,7 +373,8 @@ function EmptyGroup({ group, onDelete }) {
 // `expires` is '' when unknown. `number` and `pin` (shown as "Access code / PIN")
 // are encrypted with the household code (see privacy.jsx), or null. Never save
 // either as plain text: app state is readable by anyone with the project config
-// (see README), and the two together are all it takes to spend a card.
+// (see README), and the two together are all it takes to spend a card. `last4` is
+// taken from the number and left readable, to tell cards apart while locked.
 
 const money = (n) => n.toLocaleString(undefined, { style: 'currency', currency: 'USD' })
 const toCents = (n) => Math.round(n * 100) / 100
@@ -344,6 +410,7 @@ function GiftCards() {
 
   const filter = useGroups('gift-card-groups', cards)
   const { groups, group, shown } = filter
+  const multi = useMultiSelect()
 
   const sorted = [...shown].sort(byExpiryThenStore)
   const withValue = sorted.filter((c) => c.balance > 0)
@@ -384,7 +451,17 @@ function GiftCards() {
         {title && <h2 className="mb-3 text-sm font-semibold text-gray-400">{title}</h2>}
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {list.map((c) => (
-            <GiftCard key={c.id} card={c} onEdit={() => openEdit(c)} onSpend={() => setSpendId(c.id)} />
+            <Selectable key={c.id} id={c.id} multi={multi} className="flex rounded-2xl">
+              <GiftCard
+                card={c}
+                selected={multi.isSelected(c.id)}
+                onEdit={() => openEdit(c)}
+                onSpend={() => setSpendId(c.id)}
+                onLast4={(last4) =>
+                  setCards((list) => list.map((x) => (x.id === c.id ? { ...x, last4 } : x)))
+                }
+              />
+            </Selectable>
           ))}
         </div>
       </section>
@@ -419,6 +496,7 @@ function GiftCards() {
       {section(null, active)}
       {section('Expired', expired)}
       {section('Used up', used)}
+      <SelectionBar multi={multi} shown={shown} fallbackIcon={GiftIcon} noun="cards" setList={setCards} />
 
       {draft && (
         <GiftCardModal
@@ -447,13 +525,13 @@ function GiftCards() {
   )
 }
 
-function GiftCard({ card, onEdit, onSpend }) {
+function GiftCard({ card, selected, onEdit, onSpend, onLast4 }) {
   const expiry = expiryInfo(card.expires)
   const empty = card.balance <= 0
   const pctLeft = card.original > 0 ? Math.min(100, (card.balance / card.original) * 100) : null
   return (
     <Card
-      className={`flex flex-col ${empty ? 'opacity-60' : ''}`}
+      className={`flex w-full min-w-0 flex-col ${empty ? 'opacity-60' : ''} ${selected ? '!bg-transparent' : ''}`}
       style={card.color ? { borderColor: `${card.color}66` } : undefined}
     >
       <button
@@ -463,10 +541,9 @@ function GiftCard({ card, onEdit, onSpend }) {
         className="flex flex-1 flex-col text-left active:opacity-70"
       >
         <div className="flex items-center gap-3">
-          <ItemIcon entry={card} fallback="gift" />
+          <ItemIcon entry={card} fallback={GiftIcon} />
           <div className="min-w-0">
             <div className="truncate text-base font-semibold text-white">{card.store}</div>
-            {card.last4 && <div className="font-mono text-xs text-gray-500">•••• {card.last4}</div>}
           </div>
         </div>
         <div className="mt-4 flex flex-wrap items-baseline gap-x-2">
@@ -494,7 +571,7 @@ function GiftCard({ card, onEdit, onSpend }) {
         )}
         {card.note && <div className="mt-1 break-words text-sm text-gray-400">{card.note}</div>}
       </button>
-      {(card.number || card.pin) && <CardSecrets card={card} />}
+      {(card.number || card.pin || card.last4) && <CardSecrets card={card} onLast4={onLast4} />}
       {!empty && (
         <Button variant="ghost" className="mt-4 w-full" onClick={onSpend}>
           Spend
@@ -509,6 +586,13 @@ const OTHER_CODE = 'Saved with a different code. Remove it and add it again.'
 
 // "1234567890123456" → "1234 5678 9012 3456", for reading off the screen.
 const spaced = (text) => (/^\d{12,}$/.test(text) ? text.replace(/(\d{4})(?=\d)/g, '$1 ') : text)
+
+// Last 4 characters of a card number, or '' if it's too short to reveal any.
+const last4Of = (number) => {
+  const chars = number.replace(/[^a-z0-9]/gi, '')
+  return chars.length >= 8 ? chars.slice(-4) : ''
+}
+const maskedNumber = (last4) => (last4 ? `•••• ${last4}` : '••••')
 
 // Decrypts a saved secret while Home Center is unlocked. `text` is null until
 // it's ready; `failed` means it was saved with some other code.
@@ -530,35 +614,58 @@ function useSecret(saved) {
   return { text: open?.text ?? null, failed: open != null && open.text == null }
 }
 
-function SecretRow({ name, saved }) {
-  const { text, failed } = useSecret(saved)
+function SecretRow({ name, text, masked = '••••', shown, failed }) {
   return (
     <div>
       <div className="text-xs text-gray-500">{SECRET_LABELS[name]}</div>
       <div className="break-all font-mono text-base font-bold text-white">
-        {text == null ? '••••' : spaced(text)}
+        {shown && text != null ? spaced(text) : masked}
       </div>
-      {failed && <div className="text-xs text-loss">{OTHER_CODE}</div>}
+      {shown && failed && <div className="text-xs text-loss">{OTHER_CODE}</div>}
     </div>
   )
 }
 
-// A card's number and access code: dots while locked, shown while unlocked.
-function CardSecrets({ card }) {
-  const { unlocked, requestUnlock } = usePrivacy()
+// A card's number and access code, hidden except for the number's last 4 digits.
+// Unlock shows this card only, asking for the code just the first time; the
+// sidebar's Unlock shows every card.
+function CardSecrets({ card, onLast4 }) {
+  const { unlocked, showAll, requestUnlock } = usePrivacy()
+  const [choice, setChoice] = useState(null) // this card's own shown/hidden, if picked
+  const shown = unlocked && (choice ?? showAll)
+  const number = useSecret(card.number)
+  const pin = useSecret(card.pin)
+  useEffect(() => {
+    if (!unlocked) setChoice(null)
+  }, [unlocked])
+  const show = async () => {
+    if (await requestUnlock()) setChoice(true)
+  }
+
+  // Fill in the last 4 for numbers saved before they were picked up on save.
+  const last4 = number.text == null ? null : last4Of(number.text)
+  const outdated = last4 != null && last4 !== (card.last4 || '')
+  useEffect(() => {
+    if (outdated) onLast4(last4)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [outdated, last4])
+
   return (
     <div className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-border px-4 py-3">
       <div className="min-w-0 space-y-2">
-        {CARD_SECRETS.map((k) => card[k] && <SecretRow key={k} name={k} saved={card[k]} />)}
+        {(card.number || card.last4) && (
+          <SecretRow name="number" masked={maskedNumber(card.last4)} shown={shown} {...number} />
+        )}
+        {card.pin && <SecretRow name="pin" shown={shown} {...pin} />}
       </div>
-      {!unlocked && (
+      {(card.number || card.pin) && (
         <button
           type="button"
-          onClick={requestUnlock}
-          aria-label={`Unlock ${card.store} card details`}
+          onClick={() => (shown ? setChoice(false) : show())}
+          aria-label={`${shown ? 'Hide' : 'Unlock'} ${card.store} card details`}
           className="flex-shrink-0 rounded-xl px-3 py-3 text-sm font-semibold text-accent active:scale-95"
         >
-          Unlock
+          {shown ? 'Hide' : 'Unlock'}
         </button>
       )}
     </div>
@@ -652,6 +759,7 @@ function GiftCardModal({ draft, setDraft, groups, isExisting, onClose, onSave, o
     onSave({
       ...draft,
       ...sealed,
+      ...(changed.includes('number') && { last4: last4Of(edits.number) }),
       store,
       balance,
       // A new card's starting value defaults to its balance, so spending shows
@@ -682,9 +790,11 @@ function GiftCardModal({ draft, setDraft, groups, isExisting, onClose, onSave, o
         </>
       }
     >
-      <AppearanceButtons draft={draft} set={set} fallbackIcon="gift" />
+      <div className="mb-4 flex gap-3">
+        <AppearanceButtons icon={draft.icon} color={draft.color} fallbackIcon={GiftIcon} onChange={set} />
+      </div>
       {/* Extra room while the date popover is open, so the sheet doesn't clip it. */}
-      <div className="grid gap-4 has-[[aria-expanded=true]]:pb-44 md:grid-cols-2">
+      <div className="grid gap-4 has-[[aria-expanded=true]]:pb-64 md:grid-cols-2">
         <Field label="Store">
           <input
             autoFocus
@@ -732,20 +842,9 @@ function GiftCardModal({ draft, setDraft, groups, isExisting, onClose, onSave, o
             secret={secrets[k]}
             value={edits[k]}
             onChange={(text) => setEdits((e) => ({ ...e, [k]: text }))}
-            onRemove={() => set({ [k]: null })}
+            onRemove={() => set(k === 'number' ? { number: null, last4: '' } : { [k]: null })}
           />
         ))}
-        <Field label="Last 4 digits (optional)">
-          <input
-            aria-label="Last 4 digits"
-            inputMode="numeric"
-            maxLength={4}
-            className={fieldClass}
-            placeholder="1234"
-            value={draft.last4}
-            onChange={(e) => set({ last4: e.target.value.replace(/\D/g, '').slice(0, 4) })}
-          />
-        </Field>
         <Field label="Note (optional)">
           <input
             aria-label="Note"
@@ -758,8 +857,8 @@ function GiftCardModal({ draft, setDraft, groups, isExisting, onClose, onSave, o
         <GroupField value={draft.group} groups={groups} onChange={(group) => set({ group })} />
       </div>
       <p className="mt-4 text-xs text-gray-500">
-        The card number and access code are encrypted with your household code. Everything else here,
-        including the note, is not.
+        The card number and access code are encrypted with your household code. Everything else is
+        not, including the note and the card number’s last 4 digits, which stay visible while locked.
       </p>
       <ConfirmDialog
         open={confirming}
@@ -835,6 +934,7 @@ function Items() {
 
   const filter = useGroups('inventory-item-groups', items)
   const { groups, group, shown } = filter
+  const multi = useMultiSelect()
   const locations = distinct(items, 'location')
   const sections = [...locations, '']
     .map((location) => ({
@@ -887,14 +987,14 @@ function Items() {
           <h2 className="mb-3 text-sm font-semibold text-gray-400">{location || NO_LOCATION}</h2>
           <Card className="divide-y divide-border !py-1">
             {list.map((i) => (
-              <div key={i.id} className="flex items-center gap-3 py-3">
+              <Selectable key={i.id} id={i.id} multi={multi} row className="-mx-5 flex items-center gap-3 rounded-2xl px-5 py-3">
                 <button
                   type="button"
                   onClick={() => setDraft({ ...i, qty: String(i.qty) })}
                   aria-label={`Edit ${i.name}`}
                   className="flex min-w-0 flex-1 items-center gap-3 py-2 text-left active:opacity-70"
                 >
-                  <ItemIcon entry={i} fallback="box" />
+                  <ItemIcon entry={i} fallback={BoxIcon} />
                   <span className="min-w-0 break-words text-base text-white">{i.name}</span>
                   {i.qty === 0 && (
                     <span className="flex-shrink-0 rounded-lg bg-loss/15 px-2 py-1 text-xs font-semibold text-loss">
@@ -909,11 +1009,12 @@ function Items() {
                 <StepButton label={`One more ${i.name}`} onClick={() => step(i.id, 1)}>
                   +
                 </StepButton>
-              </div>
+              </Selectable>
             ))}
           </Card>
         </section>
       ))}
+      <SelectionBar multi={multi} shown={shown} fallbackIcon={BoxIcon} noun="items" setList={setItems} />
 
       {draft && (
         <ItemModal
@@ -984,7 +1085,9 @@ function ItemModal({ draft, setDraft, locations, groups, isExisting, onClose, on
         </>
       }
     >
-      <AppearanceButtons draft={draft} set={set} fallbackIcon="box" />
+      <div className="mb-4 flex gap-3">
+        <AppearanceButtons icon={draft.icon} color={draft.color} fallbackIcon={BoxIcon} onChange={set} />
+      </div>
       <div className="space-y-4">
         <Field label="Item">
           <input
