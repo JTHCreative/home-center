@@ -7,6 +7,8 @@ import Toggle from '../components/Toggle.jsx'
 import TimePicker from '../components/TimePicker.jsx'
 import DateField from '../components/DateField.jsx'
 import { MemberBadge, MemberPicker } from '../components/Member.jsx'
+import { useSettings } from '../lib/settings.jsx'
+import { formatMinutes, formatTime } from '../lib/time.js'
 import { useLocalState } from '../lib/storage.js'
 import { useDragScroll } from '../lib/useDragScroll.js'
 import { SEED_MEMBERS } from '../lib/seeds.js'
@@ -188,8 +190,10 @@ const eventStart = (e) => `${e.startDate} ${e.allDay ? '00:00' : e.startTime}`
 const coversDay = (e, key) => e.startDate <= key && key <= (e.endDate || e.startDate)
 const isMultiDay = (e) => (e.endDate || e.startDate) !== e.startDate
 
-// Human-readable range, e.g. "Mon, Jun 16 · 9:00 – 10:00" or a multi-day span.
-function rangeText(e) {
+// Human-readable range, e.g. "Mon, Jun 16 · 9:00 AM – 10:00 AM" or a multi-day span.
+function rangeText(e, hour12) {
+  const start = formatTime(e.startTime, hour12)
+  const end = formatTime(e.endTime, hour12)
   const sd = parseLocalDate(e.startDate)
   const ed = parseLocalDate(e.endDate || e.startDate)
   const dayFmt = { weekday: 'short', month: 'short', day: 'numeric' }
@@ -199,9 +203,9 @@ function rangeText(e) {
       : `${sd.toLocaleDateString([], dayFmt)} · All day`
   }
   if (!isMultiDay(e)) {
-    return `${sd.toLocaleDateString([], dayFmt)} · ${e.startTime} – ${e.endTime}`
+    return `${sd.toLocaleDateString([], dayFmt)} · ${start} – ${end}`
   }
-  return `${sd.toLocaleDateString([], dayFmt)} ${e.startTime} → ${ed.toLocaleDateString([], dayFmt)} ${e.endTime}`
+  return `${sd.toLocaleDateString([], dayFmt)} ${start} → ${ed.toLocaleDateString([], dayFmt)} ${end}`
 }
 
 // Lay out a day's events into side-by-side lanes so overlapping blocks don't
@@ -613,6 +617,7 @@ function Navigator({ primary, secondary, secondaryAccent, onPrev, onNext, onToda
 }
 
 function EventChip({ event, category, onOpen }) {
+  const { hour12 } = useSettings()
   return (
     <button
       type="button"
@@ -624,7 +629,7 @@ function EventChip({ event, category, onOpen }) {
       style={{ backgroundColor: `${category.color}33` }}
     >
       <CategoryIcon name={category.icon} className="h-3 w-3 flex-shrink-0" style={{ color: category.color }} />
-      <span className="font-mono text-[10px] text-gray-300">{event.allDay ? 'All day' : event.startTime}</span>
+      <span className="font-mono text-[10px] text-gray-300">{event.allDay ? 'All day' : formatTime(event.startTime, hour12, true)}</span>
       <span className="truncate">{event.title}</span>
     </button>
   )
@@ -632,11 +637,13 @@ function EventChip({ event, category, onOpen }) {
 
 // When an event happens on one particular day. Multi-day timed events only show
 // the end of the range that falls on that day.
-function timeOnDay(e, key) {
+function timeOnDay(e, key, hour12) {
+  const start = formatTime(e.startTime, hour12)
+  const end = formatTime(e.endTime, hour12)
   if (e.allDay) return 'All day'
-  if (!isMultiDay(e)) return `${e.startTime} – ${e.endTime}`
-  if (key === e.startDate) return `From ${e.startTime}`
-  if (key === e.endDate) return `Until ${e.endTime}`
+  if (!isMultiDay(e)) return `${start} – ${end}`
+  if (key === e.startDate) return `From ${start}`
+  if (key === e.endDate) return `Until ${end}`
   return 'All day'
 }
 
@@ -647,6 +654,7 @@ const TOOLTIP_MAX_EVENTS = 6
 // Floating summary of a day's events, shown on hover (mouse) or press and hold (touch).
 // Rendered in a portal so the calendar's rounded, clipped frame can't cut it off.
 function DayTooltip({ day, events, categories, anchor }) {
+  const { hour12 } = useSettings()
   const ref = useRef(null)
 
   // Center on the day cell, above it when there's room and otherwise on the
@@ -696,7 +704,7 @@ function DayTooltip({ day, events, categories, anchor }) {
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-medium text-white">{e.title}</span>
                 <span className="block truncate text-xs text-gray-400">
-                  <span className="font-mono">{timeOnDay(e, iso(day))}</span>
+                  <span className="font-mono">{timeOnDay(e, iso(day), hour12)}</span>
                   {' · '}
                   <span style={{ color: category.color }}>{category.name}</span>
                 </span>
@@ -829,6 +837,7 @@ function MonthView({ cursor, today, events, categories, onAdd, onOpen }) {
 // Vertically scrollable with a tap-friendly scrollbar; mouse press-and-drag
 // pans via useDragScroll while touch uses native scrolling.
 function TimeGrid({ days, today, events, categories, members, showHeader, onAdd, onOpen }) {
+  const { hour12 } = useSettings()
   const { ref, handlers } = useDragScroll()
   const single = days.length === 1
   const memberById = useMemo(() => Object.fromEntries((members || []).map((m) => [m.id, m])), [members])
@@ -893,7 +902,7 @@ function TimeGrid({ days, today, events, categories, members, showHeader, onAdd,
                 className="absolute right-2 -translate-y-1/2 font-mono text-[10px] text-gray-500"
                 style={{ top: h * HOUR_HEIGHT }}
               >
-                {h === 0 ? '' : `${String(h).padStart(2, '0')}:00`}
+                {h === 0 ? '' : formatMinutes(h * 60, hour12, true)}
               </div>
             ))}
           </div>
@@ -912,7 +921,7 @@ function TimeGrid({ days, today, events, categories, members, showHeader, onAdd,
                     onClick={() => onAdd(key, `${String(h).padStart(2, '0')}:00`)}
                     className="absolute inset-x-0 border-b border-border/60 active:bg-white/5"
                     style={{ top: h * HOUR_HEIGHT, height: HOUR_HEIGHT }}
-                    aria-label={`Add event ${key} ${h}:00`}
+                    aria-label={`Add event ${key} ${formatMinutes(h * 60, hour12)}`}
                   />
                 ))}
                 {/* Current-time indicator */}
@@ -956,7 +965,7 @@ function TimeGrid({ days, today, events, categories, members, showHeader, onAdd,
                       {height > 30 && (
                         <div className="truncate font-mono text-[10px] text-gray-300">
                           {single || !isMultiDay(e)
-                            ? `${fmtMinutes(e.segStart)}–${fmtMinutes(e.segEnd)}`
+                            ? `${formatMinutes(e.segStart, hour12, true)} – ${formatMinutes(e.segEnd, hour12, true)}`
                             : 'all day'}
                         </div>
                       )}
@@ -981,6 +990,7 @@ function TimeGrid({ days, today, events, categories, members, showHeader, onAdd,
 
 // Read-only event info page with a pencil edit affordance in the top-right.
 function EventDetail({ event, categories, members, onClose, onEdit }) {
+  const { hour12 } = useSettings()
   if (!event) return null
   const cat = catOf(categories, event.category)
   const assigned = (event.members || [])
@@ -1024,7 +1034,7 @@ function EventDetail({ event, categories, members, onClose, onEdit }) {
 
         <div className="flex items-center gap-3 rounded-xl bg-white/5 px-4 py-3 text-gray-200">
           <ClockIcon className="h-5 w-5 flex-shrink-0 text-gray-400" />
-          <span>{rangeText(event)}</span>
+          <span>{rangeText(event, hour12)}</span>
         </div>
 
         {assigned.length > 0 && (

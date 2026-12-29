@@ -60,6 +60,7 @@ import {
   withChecks,
   withDone,
 } from '../lib/goalItems.js'
+import { useSettings } from '../lib/settings.jsx'
 
 // Section accent palette (tap to pick when creating/editing a section).
 // Nature-inspired Color Design System palette, shared across the app.
@@ -818,6 +819,7 @@ function SortableGoalItem({ item, dragDisabled, ...props }) {
 }
 
 function GoalItem({ item, color, wp, dragHandleProps, dragDisabled, onToggle, onToggleBox, onToggleChild, onEdit, onRemove }) {
+  const { hour12 } = useSettings()
   const kids = item.children || []
   const isGroup = kids.length > 0
   const isTally = !isGroup && item.type === 'tally'
@@ -858,7 +860,7 @@ function GoalItem({ item, color, wp, dragHandleProps, dragDisabled, onToggle, on
           </span>
         ) : (
           <HoverTip
-            tip={done ? checkedAtLabel(wp.items[item.id]?.doneAt) : null}
+            tip={done ? checkedAtLabel(wp.items[item.id]?.doneAt, hour12) : null}
             className="flex-shrink-0"
           >
             <button

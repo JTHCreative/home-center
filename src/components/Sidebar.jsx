@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import { AlarmIcon, GearIcon, MenuIcon } from './Icons.jsx'
 import { useLocalState } from '../lib/storage.js'
+import { useSettings } from '../lib/settings.jsx'
+import { formatClock } from '../lib/time.js'
 import { pageById, reconcileMenu } from '../lib/menu.js'
 
 // Pinned to the bottom of the sidebar, below the configurable navigation.
@@ -23,8 +25,6 @@ function useClock() {
   return now
 }
 
-const fmtTime = (now) =>
-  now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true })
 const fmtDate = (now) =>
   now.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' })
 
@@ -59,6 +59,7 @@ function useHasActiveAlarm() {
 // sidebar. Hidden at `md` and up where the full sidebar is always visible.
 export function MobileTopBar({ onMenu }) {
   const now = useClock()
+  const { hour12 } = useSettings()
   const navigate = useNavigate()
   const hasActiveAlarm = useHasActiveAlarm()
 
@@ -74,7 +75,7 @@ export function MobileTopBar({ onMenu }) {
       </button>
       <div className="min-w-0 flex-1">
         <div className="font-mono text-xl font-bold leading-none tracking-tight text-white">
-          {fmtTime(now)}
+          {formatClock(now, hour12)}
         </div>
         <div className="truncate text-xs text-gray-400">{fmtDate(now)}</div>
       </div>
@@ -85,6 +86,7 @@ export function MobileTopBar({ onMenu }) {
 
 export default function Sidebar({ mobileOpen = false, onClose, collapsed = false }) {
   const now = useClock()
+  const { hour12 } = useSettings()
   const navigate = useNavigate()
   // Menu order/contents are configured on the Settings page (shared via storage).
   const [menuConfig] = useLocalState('menu-config', null, reconcileMenu)
@@ -115,7 +117,7 @@ export default function Sidebar({ mobileOpen = false, onClose, collapsed = false
         {/* Clock + date, always visible at the top */}
         <div className="border-b border-border px-6 py-6">
           <div className="flex items-center">
-            <div className="font-mono text-3xl font-bold tracking-tight text-white">{fmtTime(now)}</div>
+            <div className="font-mono text-3xl font-bold tracking-tight text-white">{formatClock(now, hour12)}</div>
             <div className="flex flex-1 justify-center">
               <AlarmButton active={hasActiveAlarm} onNavigate={() => navigate('/alarms')} />
             </div>

@@ -2,6 +2,7 @@ import { CheckIcon } from './Icons.jsx'
 import { HoverTip } from './NoteHint.jsx'
 import { PriorityMark } from './Priority.jsx'
 import { checkedAtLabel, subDone, subDoneAt } from '../lib/goalItems.js'
+import { useSettings } from '../lib/settings.jsx'
 
 // A goal's sub-item checklist (Goals page and dashboard). Sub-items with their
 // own nested sub-items show those indented beneath, with a count; checking the
@@ -10,6 +11,7 @@ import { checkedAtLabel, subDone, subDoneAt } from '../lib/goalItems.js'
 // With `onOpen`, tapping a sub-item's title opens its goal (the Goals page
 // passes the goal editor), at any nesting depth.
 export default function SubItemTree({ kids, wp, color, onToggle, onOpen, small = false, nested = false }) {
+  const { hour12 } = useSettings()
   const box = small ? 'h-5 w-5' : 'h-6 w-6'
   const tick = small ? 'h-3.5 w-3.5' : 'h-4 w-4'
   const checks = wp.children
@@ -26,7 +28,7 @@ export default function SubItemTree({ kids, wp, color, onToggle, onOpen, small =
         return (
           <li key={c.id}>
             <div className="flex items-center gap-2.5">
-              <HoverTip tip={cdone ? checkedAtLabel(subDoneAt(c, wp)) : null} className="flex-shrink-0">
+              <HoverTip tip={cdone ? checkedAtLabel(subDoneAt(c, wp), hour12) : null} className="flex-shrink-0">
                 <button
                   type="button"
                   onClick={() => onToggle(c)}

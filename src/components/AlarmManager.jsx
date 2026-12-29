@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLocalState } from '../lib/storage.js'
 import { startAlarm, stopAlarm } from '../lib/soundscapes.js'
-import { ALARM_ICONS, fmt12 } from '../lib/alarms.js'
+import { ALARM_ICONS } from '../lib/alarms.js'
+import { useSettings } from '../lib/settings.jsx'
+import { formatTime } from '../lib/time.js'
 import { Button } from './Modal.jsx'
 
 const pad = (n) => String(n).padStart(2, '0')
@@ -10,6 +12,7 @@ const SNOOZE_MS = 5 * 60 * 1000
 // App-wide alarm engine: watches the clock, rings matching alarms with a chime,
 // and shows a dismiss/snooze popup over everything. Mounted once in App.
 export default function AlarmManager() {
+  const { hour12 } = useSettings()
   const [alarms] = useLocalState('alarms', [])
   const [ringing, setRinging] = useState([]) // [{ key, alarmId, name, time, icon }]
 
@@ -94,7 +97,7 @@ export default function AlarmManager() {
               <div className="mx-auto mb-4 flex h-20 w-20 items-center justify-center rounded-full bg-accent/15 text-accent">
                 <Icon className="h-10 w-10 animate-pulse" />
               </div>
-              <div className="font-mono text-5xl font-bold text-white">{fmt12(item.time)}</div>
+              <div className="font-mono text-5xl font-bold text-white">{formatTime(item.time, hour12)}</div>
               <div className="mt-2 text-lg text-gray-300">{item.name}</div>
               <div className="mt-6 flex gap-3">
                 <Button variant="ghost" className="flex-1" onClick={() => snooze(item)}>

@@ -52,6 +52,48 @@
     --c-loss: 248 81 73;
   }
 
+  /* Font options (Settings → Display). Names and previews live in FONTS in
+     lib/settings.jsx; the default (Original) lives on :root. */
+  :root {
+    --font-inter: 'Inter', system-ui, sans-serif;
+    --font-garamond: 'EB Garamond', Garamond, Georgia, serif;
+    --font-dm-sans: 'DM Sans', system-ui, sans-serif;
+
+    --font-body: var(--font-inter);
+    --font-heading: var(--font-inter);
+    --font-figures: 'JetBrains Mono', ui-monospace, monospace;
+    /* Garamond's letters are small for their size; the serif options scale it
+       up to sit level with the other fonts. */
+    --heading-adjust: none;
+  }
+  [data-font='storybook'] {
+    --font-heading: var(--font-garamond);
+    --font-figures: var(--font-inter);
+    --heading-adjust: 0.47;
+  }
+  [data-font='modern'] {
+    --font-figures: var(--font-inter);
+  }
+  [data-font='classic'] {
+    --font-body: var(--font-garamond);
+    --font-heading: var(--font-garamond);
+    --font-figures: var(--font-inter);
+    --heading-adjust: 0.47;
+    font-size-adjust: 0.47;
+  }
+  [data-font='friendly'] {
+    --font-body: var(--font-dm-sans);
+    --font-heading: var(--font-dm-sans);
+    --font-figures: var(--font-dm-sans);
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-heading);
+    font-size-adjust: var(--heading-adjust);
+  }
+
   html,
   body,
   #root {
@@ -89,6 +131,12 @@
 }
 
 @layer components {
+  /* Figures keep their own size and line up in columns in every font option. */
+  .font-mono {
+    font-size-adjust: none;
+    font-variant-numeric: tabular-nums;
+  }
+
   /* Large, tap-friendly scrollbars for the touchscreen. */
   .scroll-area {
     @apply overflow-y-auto;

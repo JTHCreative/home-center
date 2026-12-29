@@ -90,6 +90,8 @@ import NoteHint, { HoverTip } from '../components/NoteHint.jsx'
 import SubItemTree from '../components/SubItemTree.jsx'
 import { PriorityMark } from '../components/Priority.jsx'
 import { checkedAtLabel, itemCompletion, sortByPriority, subDone, toggleSub, withChecks, withDone } from '../lib/goalItems.js'
+import { useSettings } from '../lib/settings.jsx'
+import { formatClock, formatMinutes, formatTime } from '../lib/time.js'
 
 // --- Module registry ---------------------------------------------------------
 // The dashboard is a customizable stack of module *instances*. Each instance has
@@ -336,11 +338,10 @@ const minToParts = (min) => {
   return { h, m, ap }
 }
 const partsToMin = (h, m, ap) => ((h % 12) + (ap === 'PM' ? 12 : 0)) * 60 + m
-const fmtClock = (min) => {
-  const { h, m, ap } = minToParts(min)
-  return `${h}${m ? `:${String(m).padStart(2, '0')}` : ''}${ap.toLowerCase()}`
-}
-const fmtWindows = (windows) => windows.map((w) => `${fmtClock(w.start)}–${fmtClock(w.end)}`).join(' · ')
+const fmtWindows = (windows, hour12) =>
+  windows
+    .map((w) => `${formatMinutes(w.start, hour12, true)} – ${formatMinutes(w.end, hour12, true)}`)
+    .join(' · ')
 
 const tabVisible = () =>
   typeof document === 'undefined' || document.visibilityState === 'visible'
@@ -606,6 +607,7 @@ function SmartHomeModule({ controls }) {
 }
 
 function StocksModule({ watchlistId }) {
+  const { hour12 } = useSettings()
   const [watchlists] = useLocalState('watchlists-v2', DEFAULT_WATCHLISTS)
   const list = watchlists.find((w) => w.id === watchlistId) || watchlists[0]
   const symbols = useMemo(() => (list?.items || []).map((i) => i.symbol), [list])
@@ -628,7 +630,7 @@ function StocksModule({ watchlistId }) {
         <span className="text-gray-600">
           {!hasFinnhubKey && 'Demo · '}
           {updatedAt
-            ? `Updated ${updatedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+            ? `Updated ${formatClock(updatedAt, hour12)}`
             : 'Updating…'}
         </span>
       </div>
@@ -766,6 +768,7 @@ function GoalsModule({ sectionId }) {
 // boxes / sub-items onto a row beneath, and titles that wrap instead of
 // truncating. Checklists start open (their old always-visible layout).
 function DashGoalRow({ item, color, wp, onToggle, onToggleBox, onToggleChild }) {
+  const { hour12 } = useSettings()
   const kids = item.children || []
   const isGroup = kids.length > 0
   const isTally = !isGroup && item.type === 'tally'
@@ -787,7 +790,7 @@ function DashGoalRow({ item, color, wp, onToggle, onToggleBox, onToggleChild }) 
           </span>
         ) : (
           <HoverTip
-            tip={done ? checkedAtLabel(wp.items[item.id]?.doneAt) : null}
+            tip={done ? checkedAtLabel(wp.items[item.id]?.doneAt, hour12) : null}
             className="flex-shrink-0"
           >
             <button
@@ -896,6 +899,7 @@ function HabitsModule() {
 }
 
 function CalendarModule() {
+  const { hour12 } = useSettings()
   const [events] = useLocalState('calendar-events', [])
   const [categories] = useLocalState('calendar-categories', [], migrateColors)
   const [members] = useLocalState('meals-members', SEED_MEMBERS, migrateColors)
@@ -919,11 +923,6 @@ function CalendarModule() {
       (c) => c.id === e.category || c.name?.toLowerCase() === String(e.category || '').toLowerCase(),
     )
     return match?.color || CAL_COLORS[e.category] || '#8C948F'
-  }
-  const fmtTime = (t) => {
-    if (!t) return ''
-    const d = parseLocalDate(`${today}T${t}`)
-    return Number.isNaN(d.getTime()) ? t : d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
   }
   // Household members assigned to an event (skips any that no longer exist).
   const eventMembers = (e) => {
@@ -952,7 +951,7 @@ function CalendarModule() {
               <span className="flex-shrink-0 text-xs text-gray-600">None</span>
             )}
             <span className="w-16 flex-shrink-0 text-right font-mono text-xs text-gray-400">
-              {e.allDay ? 'All day' : fmtTime(evTime(e))}
+              {e.allDay ? 'All day' : formatTime(evTime(e), hour12)}
             </span>
           </li>
         )
@@ -962,6 +961,7 @@ function CalendarModule() {
 }
 
 export function TrafficModule({ settings, fullHeight = false }) {
+  const { hour12 } = useSettings()
   const { origin, destination, via } = settings
   const stops = (via || []).map((v) => v?.trim()).filter(Boolean)
   const windows = normalizeWindows(settings.windows)
@@ -1032,7 +1032,7 @@ export function TrafficModule({ settings, fullHeight = false }) {
         </div>
       ) : (
         <p className="text-sm text-gray-500">
-          {active ? 'Checking traffic…' : `Live drive time updates during ${fmtWindows(windows)}.`}
+          {active ? 'Checking traffic…' : `Live drive time updates during ${fmtWindows(windows, hour12)}.`}
         </p>
       )}
 
@@ -1070,10 +1070,10 @@ export function TrafficModule({ settings, fullHeight = false }) {
         {data?.mock && (hasGoogleMapsKey ? 'Traffic unavailable · ' : 'Demo data · ')}
         {!active && 'Paused outside set hours · '}
         {updatedAt
-          ? `Updated ${updatedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+          ? `Updated ${formatClock(updatedAt, hour12)}`
           : active
             ? 'Checking…'
-            : `Checks ${fmtWindows(windows)}`}
+            : `Checks ${fmtWindows(windows, hour12)}`}
       </div>
     </div>
   )
@@ -1299,6 +1299,7 @@ function useWeather(location, units) {
 }
 
 function WeatherModule({ settings }) {
+  const { hour12 } = useSettings()
   const { place, data, updatedAt, error } = useWeather(settings.location, settings.units)
   const u = settings.units === 'celsius' ? '°C' : '°F'
   const windUnit = settings.units === 'celsius' ? 'km/h' : 'mph'
@@ -1385,7 +1386,7 @@ function WeatherModule({ settings }) {
       <div className="mt-3 text-right text-xs text-gray-600">
         {error && 'Stale · '}
         {updatedAt
-          ? `Updated ${updatedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+          ? `Updated ${formatClock(updatedAt, hour12)}`
           : ''}
       </div>
     </div>
@@ -1853,22 +1854,37 @@ function WeatherConfig({ settings, onChange }) {
   )
 }
 
-// Touch-friendly 12-hour time picker (hour : minute + AM/PM), editing a value in
-// minutes-from-midnight.
+// Touch-friendly time picker (hour : minute, plus AM/PM in 12-hour mode), editing
+// a value in minutes-from-midnight.
 const timeSelectClass =
   'rounded-lg border border-border bg-bg px-2 py-2 text-sm text-white outline-none focus:border-accent'
 function TimeField({ value, onChange }) {
+  const { hour12 } = useSettings()
   const { h, m, ap } = minToParts(value)
   const set = (nh, nm, nap) => onChange(partsToMin(nh, nm, nap))
   return (
     <div className="flex items-center gap-1">
-      <select className={timeSelectClass} value={h} onChange={(e) => set(Number(e.target.value), m, ap)}>
-        {Array.from({ length: 12 }, (_, i) => i + 1).map((n) => (
-          <option key={n} value={n}>
-            {n}
-          </option>
-        ))}
-      </select>
+      {hour12 ? (
+        <select className={timeSelectClass} value={h} onChange={(e) => set(Number(e.target.value), m, ap)}>
+          {Array.from({ length: 12 }, (_, i) => i + 1).map((n) => (
+            <option key={n} value={n}>
+              {n}
+            </option>
+          ))}
+        </select>
+      ) : (
+        <select
+          className={timeSelectClass}
+          value={Math.floor(value / 60)}
+          onChange={(e) => onChange(Number(e.target.value) * 60 + m)}
+        >
+          {Array.from({ length: 24 }, (_, n) => (
+            <option key={n} value={n}>
+              {String(n).padStart(2, '0')}
+            </option>
+          ))}
+        </select>
+      )}
       <span className="text-gray-500">:</span>
       <select className={timeSelectClass} value={m} onChange={(e) => set(h, Number(e.target.value), ap)}>
         {Array.from({ length: 12 }, (_, i) => i * 5).map((n) => (
@@ -1877,10 +1893,12 @@ function TimeField({ value, onChange }) {
           </option>
         ))}
       </select>
-      <select className={timeSelectClass} value={ap} onChange={(e) => set(h, m, e.target.value)}>
-        <option value="AM">AM</option>
-        <option value="PM">PM</option>
-      </select>
+      {hour12 && (
+        <select className={timeSelectClass} value={ap} onChange={(e) => set(h, m, e.target.value)}>
+          <option value="AM">AM</option>
+          <option value="PM">PM</option>
+        </select>
+      )}
     </div>
   )
 }

@@ -4,7 +4,9 @@ import Modal, { Button, fieldClass } from '../components/Modal.jsx'
 import Toggle from '../components/Toggle.jsx'
 import { PlusIcon, TrashIcon } from '../components/Icons.jsx'
 import { useLocalState } from '../lib/storage.js'
-import { ALARM_ICONS, ALARM_ICON_NAMES, DAYS, daysSummary, fmt12 } from '../lib/alarms.js'
+import { ALARM_ICONS, ALARM_ICON_NAMES, DAYS, daysSummary } from '../lib/alarms.js'
+import { useSettings } from '../lib/settings.jsx'
+import { formatTime } from '../lib/time.js'
 
 const newAlarm = () => ({
   id: crypto.randomUUID(),
@@ -16,6 +18,7 @@ const newAlarm = () => ({
 })
 
 export default function Alarms() {
+  const { hour12 } = useSettings()
   const [alarms, setAlarms] = useLocalState('alarms', [])
   const [draft, setDraft] = useState(null)
 
@@ -80,7 +83,7 @@ export default function Alarms() {
                           off ? 'text-gray-500' : 'text-white',
                         ].join(' ')}
                       >
-                        {fmt12(a.time)}
+                        {formatTime(a.time, hour12)}
                       </span>
                       <span className="truncate text-base text-gray-300">{a.name}</span>
                     </div>
