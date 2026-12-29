@@ -531,59 +531,6 @@ export function BoxIcon(props) {
   )
 }
 
-export function BagIcon(props) {
-  return (
-    <svg {...base} {...props}>
-      <path d="M5 8h14l1 12.5H4z" />
-      <path d="M8.5 11V7a3.5 3.5 0 0 1 7 0v4" />
-    </svg>
-  )
-}
-
-export function CoffeeIcon(props) {
-  return (
-    <svg {...base} {...props}>
-      <path d="M4 9h13v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z" />
-      <path d="M17 10h1.5a2.5 2.5 0 0 1 0 5H17M8 3v3M12.5 3v3" />
-    </svg>
-  )
-}
-
-export function GamepadIcon(props) {
-  return (
-    <svg {...base} {...props}>
-      <rect x="2" y="7" width="20" height="11" rx="5.5" />
-      <path d="M8 10.5v4M6 12.5h4M15 13.5h.01M17.5 11.5h.01" />
-    </svg>
-  )
-}
-
-export function BatteryIcon(props) {
-  return (
-    <svg {...base} {...props}>
-      <rect x="2" y="7.5" width="17" height="9" rx="2" />
-      <path d="M22 10.5v3M6 10.5v3M9.5 10.5v3" />
-    </svg>
-  )
-}
-
-export function BulbIcon(props) {
-  return (
-    <svg {...base} {...props}>
-      <path d="M9 17v-1.5a6 6 0 1 1 6 0V17z" />
-      <path d="M10 20.5h4" />
-    </svg>
-  )
-}
-
-export function WrenchIcon(props) {
-  return (
-    <svg {...base} {...props}>
-      <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94z" />
-    </svg>
-  )
-}
-
 export function LockIcon(props) {
   return (
     <svg {...base} {...props}>
