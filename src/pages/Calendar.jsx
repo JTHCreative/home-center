@@ -641,9 +641,10 @@ function timeOnDay(e, key) {
 }
 
 const TOOLTIP_DELAY_MS = 150 // so sweeping the mouse across the grid doesn't flicker
+const TOOLTIP_HOLD_MS = 400 // touch: press and hold, same as the note popups
 const TOOLTIP_MAX_EVENTS = 6
 
-// Floating summary of a day's events, shown while the mouse is over its cell.
+// Floating summary of a day's events, shown on hover (mouse) or press and hold (touch).
 // Rendered in a portal so the calendar's rounded, clipped frame can't cut it off.
 function DayTooltip({ day, events, categories, anchor }) {
   const ref = useRef(null)
@@ -711,21 +712,42 @@ function DayTooltip({ day, events, categories, anchor }) {
 }
 
 function MonthView({ cursor, today, events, categories, onAdd, onOpen }) {
-  const [hovered, setHovered] = useState(null) // { key, anchor } of the day under the mouse
+  const [hovered, setHovered] = useState(null) // { key, anchor } of the day being summarized
   const hoverTimer = useRef(null)
+  const skipClick = useRef(false) // this touch opened or dismissed a summary, so it isn't a tap
 
-  const showTooltip = (key, el) => {
+  const showTooltip = (key, el, delay, onShow) => {
     clearTimeout(hoverTimer.current)
-    hoverTimer.current = setTimeout(
-      () => setHovered({ key, anchor: el.getBoundingClientRect() }),
-      TOOLTIP_DELAY_MS,
-    )
+    hoverTimer.current = setTimeout(() => {
+      onShow?.()
+      setHovered({ key, anchor: el.getBoundingClientRect() })
+    }, delay)
   }
   const hideTooltip = () => {
     clearTimeout(hoverTimer.current)
     setHovered(null)
   }
   useEffect(() => () => clearTimeout(hoverTimer.current), [])
+
+  // A touch-opened summary stays up after the finger lifts, until the next tap
+  // anywhere on the page.
+  useEffect(() => {
+    if (!hovered) return
+    const close = () => setHovered(null)
+    document.addEventListener('pointerdown', close)
+    return () => document.removeEventListener('pointerdown', close)
+  }, [hovered])
+
+  const onDayPointerDown = (e, key, hasEvents) => {
+    const touch = e.pointerType !== 'mouse'
+    skipClick.current = touch && hovered !== null
+    hideTooltip()
+    if (touch && hasEvents) {
+      showTooltip(key, e.currentTarget, TOOLTIP_HOLD_MS, () => {
+        skipClick.current = true
+      })
+    }
+  }
 
   const first = new Date(cursor.getFullYear(), cursor.getMonth(), 1)
   const gridStart = startOfWeek(first)
@@ -753,12 +775,24 @@ function MonthView({ cursor, today, events, categories, onAdd, onOpen }) {
               key={key}
               type="button"
               onClick={() => onAdd(key)}
-              // Mouse only: on touch, a tap goes straight to adding an event.
               onPointerEnter={(e) => {
-                if (e.pointerType === 'mouse' && dayEvents.length > 0) showTooltip(key, e.currentTarget)
+                if (e.pointerType === 'mouse' && dayEvents.length > 0) {
+                  showTooltip(key, e.currentTarget, TOOLTIP_DELAY_MS)
+                }
               }}
-              onPointerLeave={hideTooltip}
-              onPointerDown={hideTooltip}
+              onPointerLeave={(e) => e.pointerType === 'mouse' && hideTooltip()}
+              onPointerDown={(e) => onDayPointerDown(e, key, dayEvents.length > 0)}
+              onPointerUp={() => clearTimeout(hoverTimer.current)}
+              onPointerCancel={() => clearTimeout(hoverTimer.current)}
+              // Capture, so a hold on an event chip doesn't open that event.
+              onClickCapture={(e) => {
+                if (!skipClick.current) return
+                skipClick.current = false
+                e.preventDefault()
+                e.stopPropagation()
+              }}
+              onContextMenu={(e) => e.preventDefault()}
+              style={{ WebkitTouchCallout: 'none', touchAction: 'manipulation' }}
               className={[
                 'min-h-[96px] border-b border-r border-border p-1.5 text-left align-top active:bg-white/5',
                 inMonth ? '' : 'opacity-40',
