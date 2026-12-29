@@ -8,8 +8,8 @@ import Modal, { Button, fieldClass } from '../components/Modal.jsx'
 import Tabs from '../components/Tabs.jsx'
 import { isoDate, parseLocalDate } from '../lib/dates.js'
 import { INVENTORY_ICONS, distinct, matchExisting } from '../lib/inventory.js'
-import { MAX_PIN, decryptPin, encryptPin } from '../lib/pinCrypto.js'
-import { usePrivacy } from '../lib/privacy.jsx'
+import { CARD_SECRETS, usePrivacy } from '../lib/privacy.jsx'
+import { MAX_SECRET } from '../lib/secrets.js'
 import { useLocalState } from '../lib/storage.js'
 
 const TABS = [
@@ -98,40 +98,63 @@ function SuggestField({ label, name, value, options, placeholder, onChange }) {
   )
 }
 
-function AppearanceFields({ draft, set, groups, fallbackIcon }) {
+// Icon and Color buttons for the top of an editor. Each opens its own picker,
+// which closes on a pick.
+function AppearanceButtons({ draft, set, fallbackIcon }) {
+  const [picking, setPicking] = useState(null) // 'icon' | 'color' | null
   const icon = INVENTORY_ICONS[draft.icon] ? draft.icon : fallbackIcon
+  const Icon = INVENTORY_ICONS[icon]
+  const pick = (patch) => {
+    set(patch)
+    setPicking(null)
+  }
+  const buttonClass =
+    'flex items-center gap-3 rounded-xl bg-white/5 px-4 py-3 text-sm font-semibold text-gray-200 active:scale-95'
+
   return (
-    <>
-      <Field label="Group (optional)">
-        <select
-          aria-label="Group"
-          className={fieldClass}
-          value={draft.group || ''}
-          onChange={(e) => set({ group: e.target.value })}
-        >
-          <option value="">No group</option>
-          {groups.map((g) => (
-            <option key={g} value={g}>
-              {g}
-            </option>
-          ))}
-        </select>
-        {groups.length === 0 && (
-          <p className="mt-1 text-xs text-gray-500">Create groups with “Add Group” on the Inventory page.</p>
-        )}
-      </Field>
-      <Field label="Color">
-        <div className="flex flex-wrap gap-2">
+    <div className="mb-4 flex gap-3">
+      <button type="button" onClick={() => setPicking('icon')} className={buttonClass}>
+        <Icon className="h-5 w-5 text-accent" style={{ color: draft.color || undefined }} /> Icon
+      </button>
+      <button type="button" onClick={() => setPicking('color')} className={buttonClass}>
+        <span className="h-5 w-5 rounded-full bg-accent" style={{ backgroundColor: draft.color || undefined }} />
+        Color
+      </button>
+
+      <Modal open={picking === 'icon'} size="narrow" onClose={() => setPicking(null)} title="Choose an Icon">
+        <div className="flex flex-wrap gap-3">
+          {Object.entries(INVENTORY_ICONS).map(([name, Option]) => {
+            const on = icon === name
+            return (
+              <button
+                key={name}
+                type="button"
+                onClick={() => pick({ icon: name })}
+                aria-label={`Icon ${name}`}
+                aria-pressed={on}
+                className={`flex h-14 w-14 items-center justify-center rounded-xl active:scale-90 ${
+                  on ? 'bg-accent/15 text-accent shadow-glow' : 'bg-white/5 text-gray-400'
+                }`}
+              >
+                <Option className="h-7 w-7" />
+              </button>
+            )
+          })}
+        </div>
+      </Modal>
+
+      <Modal open={picking === 'color'} size="narrow" onClose={() => setPicking(null)} title="Choose a Color">
+        <div className="flex flex-wrap gap-4">
           {['', ...MEMBER_COLORS].map((c) => {
             const on = (draft.color || '') === c
             return (
               <button
                 key={c}
                 type="button"
-                onClick={() => set({ color: c })}
+                onClick={() => pick({ color: c })}
                 aria-label={c ? `Color ${c}` : 'Default color'}
                 aria-pressed={on}
-                className="h-10 w-10 rounded-full bg-accent active:scale-90"
+                className="h-12 w-12 rounded-full bg-accent active:scale-90"
                 style={{
                   backgroundColor: c || undefined,
                   outline: on ? '2px solid white' : 'none',
@@ -141,29 +164,31 @@ function AppearanceFields({ draft, set, groups, fallbackIcon }) {
             )
           })}
         </div>
-      </Field>
-      <Field label="Icon">
-        <div className="flex flex-wrap gap-2">
-          {Object.entries(INVENTORY_ICONS).map(([name, Icon]) => {
-            const on = icon === name
-            return (
-              <button
-                key={name}
-                type="button"
-                onClick={() => set({ icon: name })}
-                aria-label={`Icon ${name}`}
-                aria-pressed={on}
-                className={`flex h-11 w-11 items-center justify-center rounded-xl active:scale-90 ${
-                  on ? 'bg-accent/15 text-accent shadow-glow' : 'bg-white/5 text-gray-400'
-                }`}
-              >
-                <Icon className="h-6 w-6" />
-              </button>
-            )
-          })}
-        </div>
-      </Field>
-    </>
+      </Modal>
+    </div>
+  )
+}
+
+function GroupField({ value, groups, onChange }) {
+  return (
+    <Field label="Group (optional)">
+      <select
+        aria-label="Group"
+        className={fieldClass}
+        value={value || ''}
+        onChange={(e) => onChange(e.target.value)}
+      >
+        <option value="">No group</option>
+        {groups.map((g) => (
+          <option key={g} value={g}>
+            {g}
+          </option>
+        ))}
+      </select>
+      {groups.length === 0 && (
+        <p className="mt-1 text-xs text-gray-500">Create groups with “Add Group” on the Inventory page.</p>
+      )}
+    </Field>
   )
 }
 
@@ -278,13 +303,12 @@ function EmptyGroup({ group, onDelete }) {
 }
 
 // --- Gift cards ---------------------------------------------------------------
-// Shape: { id, store, balance, original, last4, pin, expires, note } plus the shared
-// { color, icon, group }. Amounts are
-// dollars; `original` is null and `expires` is '' when unknown. Deliberately no
-// full card number: app state is readable by anyone with the project config (see
-// README), and a full number plus the PIN is all it takes to spend a card.
-// `pin` is encrypted with the household code (see privacy.jsx), or null.
-const PIN_VISIBLE_MS = 30_000 // a revealed PIN hides itself again after this
+// Shape: { id, store, balance, original, last4, number, pin, expires, note } plus
+// the shared { color, icon, group }. Amounts are dollars; `original` is null and
+// `expires` is '' when unknown. `number` and `pin` (shown as "Access code / PIN")
+// are encrypted with the household code (see privacy.jsx), or null. Never save
+// either as plain text: app state is readable by anyone with the project config
+// (see README), and the two together are all it takes to spend a card.
 
 const money = (n) => n.toLocaleString(undefined, { style: 'currency', currency: 'USD' })
 const toCents = (n) => Math.round(n * 100) / 100
@@ -334,6 +358,7 @@ function GiftCards() {
       balance: '',
       original: '',
       last4: '',
+      number: null,
       pin: null,
       expires: '',
       note: '',
@@ -435,7 +460,7 @@ function GiftCard({ card, onEdit, onSpend }) {
         type="button"
         onClick={onEdit}
         aria-label={`Edit ${card.store} gift card`}
-        className="flex-1 text-left active:opacity-70"
+        className="flex flex-1 flex-col text-left active:opacity-70"
       >
         <div className="flex items-center gap-3">
           <ItemIcon entry={card} fallback="gift" />
@@ -469,7 +494,7 @@ function GiftCard({ card, onEdit, onSpend }) {
         )}
         {card.note && <div className="mt-1 break-words text-sm text-gray-400">{card.note}</div>}
       </button>
-      {card.pin && <CardPin key={card.pin.data} card={card} />}
+      {(card.number || card.pin) && <CardSecrets card={card} />}
       {!empty && (
         <Button variant="ghost" className="mt-4 w-full" onClick={onSpend}>
           Spend
@@ -479,83 +504,110 @@ function GiftCard({ card, onEdit, onSpend }) {
   )
 }
 
+const SECRET_LABELS = { number: 'Card number', pin: 'Access code / PIN' }
 const OTHER_CODE = 'Saved with a different code. Remove it and add it again.'
 
-// PIN row on a card: dots until Show is tapped (which asks for the household
-// code if locked), then hidden again after a short while.
-function CardPin({ card }) {
-  const { unlocked, requestUnlock } = usePrivacy()
-  const [pin, setPin] = useState(null) // decrypted PIN while it's showing
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+// "1234567890123456" → "1234 5678 9012 3456", for reading off the screen.
+const spaced = (text) => (/^\d{12,}$/.test(text) ? text.replace(/(\d{4})(?=\d)/g, '$1 ') : text)
+
+// Decrypts a saved secret while Home Center is unlocked. `text` is null until
+// it's ready; `failed` means it was saved with some other code.
+function useSecret(saved) {
+  const { unlocked, openSecret } = usePrivacy()
+  const [result, setResult] = useState(null)
   useEffect(() => {
-    if (pin == null) return
-    const id = setTimeout(() => setPin(null), PIN_VISIBLE_MS)
-    return () => clearTimeout(id)
-  }, [pin])
+    if (!unlocked || !saved) {
+      setResult(null)
+      return
+    }
+    let current = true
+    openSecret(saved).then((text) => current && setResult({ text }))
+    return () => {
+      current = false
+    }
+  }, [unlocked, saved, openSecret])
+  const open = unlocked && saved ? result : null
+  return { text: open?.text ?? null, failed: open != null && open.text == null }
+}
 
-  const show = async () => {
-    const code = await requestUnlock()
-    if (!code) return
-    setBusy(true)
-    const text = await decryptPin(card.pin, code)
-    setBusy(false)
-    setPin(text)
-    setError(text == null ? OTHER_CODE : '')
-  }
-
-  const visible = unlocked && pin != null
+function SecretRow({ name, saved }) {
+  const { text, failed } = useSecret(saved)
   return (
-    <div className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-border px-4 py-2">
-      <div className="min-w-0">
-        <div className="text-xs text-gray-500">PIN</div>
-        <div className="break-all font-mono text-lg font-bold text-white">{visible ? pin : '••••'}</div>
-        {error && <div className="text-xs text-loss">{error}</div>}
+    <div>
+      <div className="text-xs text-gray-500">{SECRET_LABELS[name]}</div>
+      <div className="break-all font-mono text-base font-bold text-white">
+        {text == null ? '••••' : spaced(text)}
       </div>
-      <button
-        type="button"
-        onClick={() => (visible ? setPin(null) : show())}
-        disabled={busy}
-        aria-label={`${visible ? 'Hide' : 'Show'} ${card.store} PIN`}
-        className="flex-shrink-0 rounded-xl px-3 py-3 text-sm font-semibold text-accent active:scale-95 disabled:opacity-40"
-      >
-        {visible ? 'Hide' : 'Show'}
-      </button>
+      {failed && <div className="text-xs text-loss">{OTHER_CODE}</div>}
     </div>
   )
 }
 
-// PIN in the add/edit form. A saved PIN (`locked`) needs the code before it can
-// be seen or changed, but can be removed without it — the way out if the code is
-// forgotten. Masked with CSS rather than type="password" so browsers don't offer
-// to save it as a login.
-function PinField({ locked, masked, error, value, onChange, onUnlock, onRemove }) {
-  if (locked) {
+// A card's number and access code: dots while locked, shown while unlocked.
+function CardSecrets({ card }) {
+  const { unlocked, requestUnlock } = usePrivacy()
+  return (
+    <div className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-border px-4 py-3">
+      <div className="min-w-0 space-y-2">
+        {CARD_SECRETS.map((k) => card[k] && <SecretRow key={k} name={k} saved={card[k]} />)}
+      </div>
+      {!unlocked && (
+        <button
+          type="button"
+          onClick={requestUnlock}
+          aria-label={`Unlock ${card.store} card details`}
+          className="flex-shrink-0 rounded-xl px-3 py-3 text-sm font-semibold text-accent active:scale-95"
+        >
+          Unlock
+        </button>
+      )}
+    </div>
+  )
+}
+
+// A secret in the add/edit form: only viewable and editable while unlocked.
+// Remove appears when the code can't open it, since that's the only way forward.
+function SecretField({ name, saved, secret, value, onChange, onRemove }) {
+  const { hasCode, unlocked, requestUnlock } = usePrivacy()
+  const label = SECRET_LABELS[name]
+  const removable = saved && (secret.failed || !hasCode)
+  if (!unlocked || secret.failed) {
     return (
-      <>
+      <Field label={`${label} (optional)`}>
         <div className="flex gap-2">
-          <div className={`${fieldClass} min-w-0`}>••••</div>
-          <Button variant="ghost" aria-label="Unlock PIN" onClick={onUnlock}>
-            Unlock
-          </Button>
-          <Button variant="ghost" aria-label="Remove PIN" onClick={onRemove}>
-            Remove
-          </Button>
+          <div className={`${fieldClass} min-w-0 text-gray-500`}>{saved ? '••••' : 'Locked'}</div>
+          {!unlocked && (
+            <Button variant="ghost" aria-label={`Unlock ${label}`} onClick={requestUnlock}>
+              Unlock
+            </Button>
+          )}
+          {removable && (
+            <Button variant="ghost" aria-label={`Remove ${label}`} onClick={onRemove}>
+              Remove
+            </Button>
+          )}
         </div>
-        {error && <p className="mt-1 text-xs text-loss">{error}</p>}
-      </>
+        {secret.failed && <p className="mt-1 text-xs text-loss">{OTHER_CODE}</p>}
+      </Field>
     )
   }
+  const loading = Boolean(saved) && secret.text == null
   return (
-    <input
-      aria-label="PIN"
-      inputMode="numeric"
-      autoComplete="off"
-      className={fieldClass}
-      style={masked ? { WebkitTextSecurity: 'disc' } : undefined}
-      value={value}
-      onChange={(e) => onChange(e.target.value.replace(/\D/g, '').slice(0, MAX_PIN))}
-    />
+    <Field label={`${label} (optional)`}>
+      <input
+        aria-label={label}
+        autoComplete="off"
+        autoCorrect="off"
+        autoCapitalize="none"
+        spellCheck={false}
+        maxLength={MAX_SECRET}
+        disabled={loading}
+        className={fieldClass}
+        placeholder={loading ? 'One moment…' : ''}
+        value={value ?? secret.text ?? ''}
+        onChange={(e) => onChange(e.target.value)}
+      />
+    </Field>
   )
 }
 
@@ -575,12 +627,10 @@ function AmountInput(props) {
 
 function GiftCardModal({ draft, setDraft, groups, isExisting, onClose, onSave, onDelete }) {
   const [confirming, setConfirming] = useState(false)
-  const [pinText, setPinText] = useState('') // decrypted PIN being typed/edited
-  const [opened, setOpened] = useState(false) // a saved PIN has been decrypted
-  const [pinError, setPinError] = useState('')
-  const { requestUnlock } = usePrivacy()
+  const [edits, setEdits] = useState({}) // secrets typed here, not yet encrypted
   const [saving, setSaving] = useState(false)
-  const locked = Boolean(draft.pin) && !opened
+  const { unlocked, requestUnlock, sealSecret } = usePrivacy()
+  const secrets = { number: useSecret(draft.number), pin: useSecret(draft.pin) }
   const set = (patch) => setDraft({ ...draft, ...patch })
   const store = draft.store.trim()
   const balance = parseAmount(draft.balance)
@@ -588,10 +638,20 @@ function GiftCardModal({ draft, setDraft, groups, isExisting, onClose, onSave, o
   const originalOk = draft.original === '' || original != null
   const valid = store && balance != null && originalOk && !saving
 
-  const saveWithPin = (pin) =>
+  const save = async () => {
+    if (!valid) return
+    const changed = CARD_SECRETS.filter((k) => edits[k] != null && edits[k].trim() !== secrets[k].text)
+    if (changed.length > 0 && !unlocked) {
+      // Locked itself while this was open: unlock, check the form, save again.
+      requestUnlock()
+      return
+    }
+    setSaving(true)
+    const sealed = {}
+    for (const k of changed) sealed[k] = edits[k].trim() ? await sealSecret(edits[k].trim()) : null
     onSave({
       ...draft,
-      pin,
+      ...sealed,
       store,
       balance,
       // A new card's starting value defaults to its balance, so spending shows
@@ -599,27 +659,6 @@ function GiftCardModal({ draft, setDraft, groups, isExisting, onClose, onSave, o
       original: original ?? (isExisting ? null : balance),
       note: draft.note.trim(),
     })
-  const save = async () => {
-    if (!valid) return
-    if (locked) saveWithPin(draft.pin)
-    else if (!pinText) saveWithPin(null)
-    else {
-      const code = await requestUnlock()
-      if (!code) return
-      setSaving(true)
-      saveWithPin(await encryptPin(pinText, code))
-    }
-  }
-  const unlockPin = async () => {
-    const code = await requestUnlock()
-    if (!code) return
-    const text = await decryptPin(draft.pin, code)
-    if (text == null) {
-      setPinError(OTHER_CODE)
-      return
-    }
-    setPinText(text)
-    setOpened(true)
   }
 
   return (
@@ -643,7 +682,9 @@ function GiftCardModal({ draft, setDraft, groups, isExisting, onClose, onSave, o
         </>
       }
     >
-      <div className="grid gap-4 md:grid-cols-2">
+      <AppearanceButtons draft={draft} set={set} fallbackIcon="gift" />
+      {/* Extra room while the date popover is open, so the sheet doesn't clip it. */}
+      <div className="grid gap-4 has-[[aria-expanded=true]]:pb-44 md:grid-cols-2">
         <Field label="Store">
           <input
             autoFocus
@@ -683,6 +724,17 @@ function GiftCardModal({ draft, setDraft, groups, isExisting, onClose, onSave, o
             )}
           </div>
         </Field>
+        {CARD_SECRETS.map((k) => (
+          <SecretField
+            key={k}
+            name={k}
+            saved={draft[k]}
+            secret={secrets[k]}
+            value={edits[k]}
+            onChange={(text) => setEdits((e) => ({ ...e, [k]: text }))}
+            onRemove={() => set({ [k]: null })}
+          />
+        ))}
         <Field label="Last 4 digits (optional)">
           <input
             aria-label="Last 4 digits"
@@ -694,17 +746,6 @@ function GiftCardModal({ draft, setDraft, groups, isExisting, onClose, onSave, o
             onChange={(e) => set({ last4: e.target.value.replace(/\D/g, '').slice(0, 4) })}
           />
         </Field>
-        <Field label="PIN (optional)">
-          <PinField
-            locked={locked}
-            masked={!opened}
-            error={pinError}
-            value={pinText}
-            onChange={setPinText}
-            onUnlock={unlockPin}
-            onRemove={() => set({ pin: null })}
-          />
-        </Field>
         <Field label="Note (optional)">
           <input
             aria-label="Note"
@@ -714,18 +755,11 @@ function GiftCardModal({ draft, setDraft, groups, isExisting, onClose, onSave, o
             onChange={(e) => set({ note: e.target.value })}
           />
         </Field>
-      </div>
-      <div className="mt-4 space-y-4">
-        <AppearanceFields
-          draft={draft}
-          set={set}
-          groups={groups}
-          fallbackIcon="gift"
-        />
+        <GroupField value={draft.group} groups={groups} onChange={(group) => set({ group })} />
       </div>
       <p className="mt-4 text-xs text-gray-500">
-        Don’t put the full card number anywhere on this page. PINs are encrypted with your code, but
-        everything else here is not.
+        The card number and access code are encrypted with your household code. Everything else here,
+        including the note, is not.
       </p>
       <ConfirmDialog
         open={confirming}
@@ -950,6 +984,7 @@ function ItemModal({ draft, setDraft, locations, groups, isExisting, onClose, on
         </>
       }
     >
+      <AppearanceButtons draft={draft} set={set} fallbackIcon="box" />
       <div className="space-y-4">
         <Field label="Item">
           <input
@@ -981,12 +1016,7 @@ function ItemModal({ draft, setDraft, locations, groups, isExisting, onClose, on
           placeholder="e.g. Garage"
           onChange={(location) => set({ location })}
         />
-        <AppearanceFields
-          draft={draft}
-          set={set}
-          groups={groups}
-          fallbackIcon="box"
-        />
+        <GroupField value={draft.group} groups={groups} onChange={(group) => set({ group })} />
       </div>
       <ConfirmDialog
         open={confirming}

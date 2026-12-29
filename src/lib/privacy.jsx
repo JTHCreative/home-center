@@ -1,23 +1,26 @@
 /* eslint-disable react-refresh/only-export-components */
-import { createContext, useContext, useEffect, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useState } from 'react'
 import PinPad from '../components/PinPad.jsx'
-import { decryptPin, encryptPin } from './pinCrypto.js'
 import { useLocalState } from './storage.js'
+import { decryptSecret, encryptSecret, forgetKeys, newSalt } from './secrets.js'
 
 // One household code for everything private. Entering it once unlocks private
-// pages, their dashboard modules, and gift card PINs on this device until it's
+// pages, their dashboard modules, and gift card secrets on this device until it's
 // locked by hand, left idle, or reloaded.
 //
 // Stored as 'privacy-lock': { check, pages }. `check` is a known word encrypted
 // with the code, so a code can be verified without being saved; `pages` lists
 // the private page ids. The code itself only lives in memory while unlocked.
 //
-// Gift card PINs are really encrypted. Private pages are only hidden on screen:
+// Gift card numbers and access codes are really encrypted. Private pages are only hidden on screen:
 // their data is stored like everything else (see README).
 const IDLE_MS = 5 * 60_000
 const CHECK_WORD = 'ok'
 const WRONG_CODE = 'Wrong code. Try again.'
 const NO_CARDS = []
+
+// Encrypted fields on a gift card.
+export const CARD_SECRETS = ['number', 'pin']
 
 const PrivacyContext = createContext(null)
 
@@ -30,7 +33,13 @@ export function PrivacyProvider({ children }) {
   // Changing the code on any device replaces `check`, which locks the others.
   const unlocked = Boolean(lock && session?.check === lock.check.data)
   const code = unlocked ? session.code : null
+  const openSecret = useCallback((saved) => decryptSecret(saved, code), [code])
+  const sealSecret = (text) => encryptSecret(text, code, lock.check.salt)
   const isHidden = (pageId) => !unlocked && Boolean(lock?.pages.includes(pageId))
+
+  useEffect(() => {
+    if (!unlocked) forgetKeys()
+  }, [unlocked])
 
   // Lock after a stretch without touches. Compares clock times, since timers
   // don't run while a tablet sleeps.
@@ -68,27 +77,33 @@ export function PrivacyProvider({ children }) {
     setRequest(null)
   }
   const enterCode = async (entered) => {
-    if ((await decryptPin(lock.check, entered)) !== CHECK_WORD) return WRONG_CODE
+    if ((await decryptSecret(lock.check, entered)) !== CHECK_WORD) return WRONG_CODE
     setSession({ code: entered, check: lock.check.data })
     finish(entered)
   }
-  // PINs saved before there was an app-wide code already have one: adopt it.
-  const existingPin = cards.find((c) => c.pin)?.pin
+  // Secrets saved before there was an app-wide code already have one: adopt it.
+  const existingSecret = cards.flatMap((c) => CARD_SECRETS.map((k) => c[k])).find(Boolean)
   const saveCode = async (entered) => {
-    const check = await encryptPin(CHECK_WORD, entered)
+    const check = await encryptSecret(CHECK_WORD, entered, newSalt())
     if (lock) {
-      // Changing the code: move every saved PIN over to the new one first.
+      // Changing the code: move every saved secret over to the new one first.
       const moved = new Map()
       await Promise.all(
         cards
-          .filter((c) => c.pin)
-          .map(async (c) => {
-            const pin = await decryptPin(c.pin, code)
-            if (pin != null) moved.set(c.pin.data, await encryptPin(pin, entered))
+          .flatMap((c) => CARD_SECRETS.map((k) => c[k]))
+          .filter(Boolean)
+          .map(async (saved) => {
+            const text = await decryptSecret(saved, code)
+            if (text != null) moved.set(saved.data, await encryptSecret(text, entered, check.salt))
           }),
       )
       if (moved.size > 0) {
-        setCards((list) => list.map((c) => ({ ...c, pin: moved.get(c.pin?.data) ?? c.pin })))
+        setCards((list) =>
+          list.map((c) => ({
+            ...c,
+            ...Object.fromEntries(CARD_SECRETS.map((k) => [k, moved.get(c[k]?.data) ?? c[k] ?? null])),
+          })),
+        )
       }
     }
     setLock((l) => ({ pages: [], ...l, check }))
@@ -100,14 +115,14 @@ export function PrivacyProvider({ children }) {
   let pad = null
   if (request && lock && !request.change) {
     pad = <PinPad key="enter" title="Enter your code" onSubmit={enterCode} onCancel={cancel} />
-  } else if (request && !lock && existingPin) {
+  } else if (request && !lock && existingSecret) {
     pad = (
       <PinPad
         key="adopt"
         title="Enter your code"
-        hint="The one you chose for gift card PINs. It now covers everything private. Forgot it? Remove the PIN from each card, then try again."
+        hint="The one you chose for gift cards. It now covers everything private. Forgot it? Edit each card, remove its number and access code, then try again."
         onSubmit={async (entered) =>
-          (await decryptPin(existingPin, entered)) == null ? WRONG_CODE : saveCode(entered)
+          (await decryptSecret(existingSecret, entered)) == null ? WRONG_CODE : saveCode(entered)
         }
         onCancel={cancel}
       />
@@ -122,6 +137,8 @@ export function PrivacyProvider({ children }) {
         hasCode: Boolean(lock),
         unlocked,
         isHidden,
+        openSecret,
+        sealSecret,
         requestUnlock,
         changeCode,
         lockNow: () => setSession(null),
