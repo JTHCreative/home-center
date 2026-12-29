@@ -18,6 +18,7 @@ import { CSS } from '@dnd-kit/utilities'
 import Card, { PageHeader } from '../components/Card.jsx'
 import Tabs from '../components/Tabs.jsx'
 import Toggle from '../components/Toggle.jsx'
+import { LockedNotice } from '../components/PrivatePage.jsx'
 import Slider from '../components/Slider.jsx'
 import { CheckIcon, GripIcon, MuteIcon, PencilIcon, PlusIcon, VolumeIcon } from '../components/Icons.jsx'
 import { MEMBER_COLORS, MemberBadge, MemberModal } from '../components/Member.jsx'
@@ -25,7 +26,8 @@ import { Button } from '../components/Modal.jsx'
 import { FONTS, THEMES, useSettings } from '../lib/settings.jsx'
 import { formatTime } from '../lib/time.js'
 import { useLocalState } from '../lib/storage.js'
-import { pageById, reconcileMenu } from '../lib/menu.js'
+import { PAGE_CATALOG, pageById, reconcileMenu } from '../lib/menu.js'
+import { usePrivacy } from '../lib/privacy.jsx'
 import { SEED_MEMBERS } from '../lib/seeds.js'
 import { migrateColors } from '../lib/colors.js'
 
@@ -34,6 +36,7 @@ const TABS = [
   { id: 'display', label: 'Display' },
   { id: 'menu', label: 'Menu' },
   { id: 'household', label: 'Household' },
+  { id: 'privacy', label: 'Privacy' },
 ]
 
 export default function Settings() {
@@ -49,7 +52,67 @@ export default function Settings() {
       {tab === 'display' && <DisplayTab />}
       {tab === 'menu' && <MenuTab />}
       {tab === 'household' && <HouseholdTab />}
+      {tab === 'privacy' && <PrivacyTab />}
     </div>
+  )
+}
+
+// One code for everything private: which pages it covers, and changing it.
+function PrivacyTab() {
+  const { hasCode, unlocked, requestUnlock, changeCode, lockNow, privatePages, setPagePrivate } =
+    usePrivacy()
+
+  if (!hasCode) {
+    return (
+      <Card className="flex flex-wrap items-center justify-between gap-4">
+        <p className="max-w-xl text-sm text-gray-400">
+          Set one code for the household, then choose which pages are private. Entering it once opens
+          everything private, including gift card PINs.
+        </p>
+        <Button onClick={requestUnlock}>Set a code</Button>
+      </Card>
+    )
+  }
+  if (!unlocked) {
+    return (
+      <Card>
+        <LockedNotice className="py-6">Enter your code to change privacy settings.</LockedNotice>
+      </Card>
+    )
+  }
+  return (
+    <>
+      <h2 className="mb-1 text-lg font-semibold text-gray-300">Private Pages</h2>
+      <p className="mb-4 text-sm text-gray-400">
+        Private pages, and their modules on Home, stay hidden until the code is entered. Gift card PINs
+        are always private.
+      </p>
+      <Card className="divide-y divide-border !py-1">
+        {PAGE_CATALOG.map(({ id, label, Icon }) => (
+          <div key={id} className="flex items-center gap-4 py-3">
+            <Icon className="h-6 w-6 flex-shrink-0 text-gray-300" />
+            <span className="flex-1 font-medium text-white">{label}</span>
+            <Toggle
+              checked={privatePages.includes(id)}
+              label={`${label} private`}
+              onChange={(on) => setPagePrivate(id, on)}
+            />
+          </div>
+        ))}
+      </Card>
+      <div className="mt-6 flex flex-wrap gap-3">
+        <Button variant="ghost" onClick={changeCode}>
+          Change Code
+        </Button>
+        <Button variant="ghost" onClick={lockNow}>
+          Lock Now
+        </Button>
+      </div>
+      <p className="mt-4 text-xs text-gray-500">
+        Locks again after 5 minutes without a touch. This hides pages from people using the screen; only
+        gift card PINs are encrypted in storage.
+      </p>
+    </>
   )
 }
 
