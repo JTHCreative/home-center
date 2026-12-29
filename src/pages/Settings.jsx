@@ -22,7 +22,8 @@ import Slider from '../components/Slider.jsx'
 import { CheckIcon, GripIcon, MuteIcon, PencilIcon, PlusIcon, VolumeIcon } from '../components/Icons.jsx'
 import { MEMBER_COLORS, MemberBadge, MemberModal } from '../components/Member.jsx'
 import { Button } from '../components/Modal.jsx'
-import { THEMES, useSettings } from '../lib/settings.jsx'
+import { FONTS, THEMES, useSettings } from '../lib/settings.jsx'
+import { formatTime } from '../lib/time.js'
 import { useLocalState } from '../lib/storage.js'
 import { pageById, reconcileMenu } from '../lib/menu.js'
 import { SEED_MEMBERS } from '../lib/seeds.js'
@@ -30,6 +31,7 @@ import { migrateColors } from '../lib/colors.js'
 
 const TABS = [
   { id: 'themes', label: 'Themes' },
+  { id: 'display', label: 'Display' },
   { id: 'menu', label: 'Menu' },
   { id: 'household', label: 'Household' },
 ]
@@ -44,6 +46,7 @@ export default function Settings() {
       </PageHeader>
 
       {tab === 'themes' && <ThemesTab />}
+      {tab === 'display' && <DisplayTab />}
       {tab === 'menu' && <MenuTab />}
       {tab === 'household' && <HouseholdTab />}
     </div>
@@ -242,6 +245,63 @@ function ThemesTab() {
         Sounds are generated on the device (Web Audio) — no files or network needed. Browsers may
         wait for your first tap before audio starts.
       </p>
+    </>
+  )
+}
+
+const TIME_FORMATS = [
+  { id: '12h', label: '12-hour (AM/PM)' },
+  { id: '24h', label: '24-hour' },
+]
+
+function DisplayTab() {
+  const { font, setFont, hour12, setTimeFormat } = useSettings()
+
+  return (
+    <>
+      <h2 className="mb-3 text-lg font-semibold text-gray-300">Font</h2>
+      <div role="radiogroup" aria-label="Font" className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {FONTS.map((f) => {
+          const active = f.id === font
+          return (
+            <button
+              key={f.id}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              onClick={() => setFont(f.id)}
+              className={[
+                'relative rounded-2xl border bg-surface p-4 text-left transition-all active:scale-[0.98]',
+                active ? 'border-accent shadow-glow' : 'border-border',
+              ].join(' ')}
+            >
+              {active && (
+                <span className="absolute right-3 top-3 flex h-6 w-6 items-center justify-center rounded-full bg-accent text-bg">
+                  <CheckIcon className="h-4 w-4" />
+                </span>
+              )}
+              <div className="text-2xl font-bold text-white" style={{ fontFamily: f.heading }}>
+                {f.name}
+              </div>
+              <div className="mt-1 text-sm tabular-nums text-gray-300" style={{ fontFamily: f.figures }}>
+                {formatTime('09:30', hour12)} · 12 events
+              </div>
+              <div className="mt-2 text-xs text-gray-500">{f.note}</div>
+            </button>
+          )
+        })}
+      </div>
+
+      <h2 className="mb-3 text-lg font-semibold text-gray-300">Time Format</h2>
+      <Card className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <div className="font-semibold text-white">Show times as</div>
+          <div className="text-sm text-gray-400">
+            Used everywhere, e.g. <span className="font-mono">{formatTime('18:30', hour12)}</span>
+          </div>
+        </div>
+        <Tabs tabs={TIME_FORMATS} active={hour12 ? '12h' : '24h'} onChange={setTimeFormat} />
+      </Card>
     </>
   )
 }

@@ -1,6 +1,7 @@
 import { CheckIcon } from './Icons.jsx'
 import { HoverTip } from './NoteHint.jsx'
 import { checkedAtLabel } from '../lib/goalItems.js'
+import { useSettings } from '../lib/settings.jsx'
 
 // Day-of-week labels for daily goals (week starts Sunday, matching the
 // Sunday-start week scheme used by Goals/Habits).
@@ -13,13 +14,14 @@ const DAY_LABELS = ['Su', 'M', 'T', 'W', 'Th', 'F', 'Sa']
 // `checkedAt` (optional, per box) shows when a filled box was checked off on
 // hover, or press and hold on touch.
 export default function TallyBoxes({ checks, target, color, onToggle, daily = false, checkedAt }) {
+  const { hour12 } = useSettings()
   return (
     <div className="flex flex-shrink-0 flex-wrap gap-1.5">
       {Array.from({ length: target }, (_, i) => {
         const filled = !!checks[i]
         const label = daily ? DAY_LABELS[i % 7] : null
         return (
-          <HoverTip key={i} tip={filled ? checkedAtLabel(checkedAt?.[i]) : null}>
+          <HoverTip key={i} tip={filled ? checkedAtLabel(checkedAt?.[i], hour12) : null}>
             <button
               type="button"
               onClick={() => onToggle(i)}

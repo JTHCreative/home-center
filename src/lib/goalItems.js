@@ -1,3 +1,5 @@
+import { formatClock } from './time.js'
+
 // Goal checklist helpers shared by the Goals page and the Home dashboard
 // module. A goal's `children` are sub-items; each sub-item may hold its own
 // `children` (one more level down). Per-week checks for both levels live in
@@ -57,10 +59,11 @@ export function withChecks(entry, checks, index) {
   return { ...entry, checks, checksAt }
 }
 
+// `hour12` picks AM/PM or 24-hour time.
 // "Checked off Mon, Oct 19 at 8:42 AM" for a check-off timestamp.
-export const checkedAtLabel = (ts) =>
+export const checkedAtLabel = (ts, hour12) =>
   ts
-    ? `Checked off ${new Date(ts).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })} at ${new Date(ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`
+    ? `Checked off ${new Date(ts).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })} at ${formatClock(ts, hour12)}`
     : null
 
 // Every sub-item id under a goal, nested ones included.

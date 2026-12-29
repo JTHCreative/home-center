@@ -14,8 +14,10 @@ export default {
         loss: 'rgb(var(--c-loss) / <alpha-value>)',
       },
       fontFamily: {
-        sans: ['Inter', 'system-ui', 'sans-serif'],
-        mono: ['"JetBrains Mono"', 'ui-monospace', 'monospace'],
+        // Driven by the font setting, like the palette ([data-font] in index.css).
+        // `mono` is the figures font: only truly monospaced in some options.
+        sans: ['var(--font-body)'],
+        mono: ['var(--font-figures)'],
       },
       boxShadow: {
         // Subtle glow for active / focused elements (tracks the theme accent).

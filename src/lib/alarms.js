@@ -32,15 +32,6 @@ export const ALARM_ICON_NAMES = Object.keys(ALARM_ICONS)
 
 export const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
-// "7:00 AM" from "07:00".
-export function fmt12(hhmm) {
-  const [h, m] = String(hhmm || '').split(':').map(Number)
-  if (!Number.isFinite(h)) return hhmm || ''
-  const period = h < 12 ? 'AM' : 'PM'
-  const hr = h % 12 === 0 ? 12 : h % 12
-  return `${hr}:${String(m || 0).padStart(2, '0')} ${period}`
-}
-
 // Friendly summary of the repeat days, e.g. "Every day", "Weekdays", "Mon, Wed".
 export function daysSummary(days) {
   const d = [...(days || [])].sort((a, b) => a - b)

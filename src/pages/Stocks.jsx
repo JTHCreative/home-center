@@ -4,6 +4,8 @@ import ScrollTabs from '../components/ScrollTabs.jsx'
 import Sparkline from '../components/Sparkline.jsx'
 import Modal, { Button, fieldClass } from '../components/Modal.jsx'
 import { fetchMetrics, fetchQuotes, hasFinnhubKey, subscribeFinnhubStatus } from '../lib/finnhub.js'
+import { useSettings } from '../lib/settings.jsx'
+import { formatClock } from '../lib/time.js'
 import { useLocalState } from '../lib/storage.js'
 import { useDragScroll } from '../lib/useDragScroll.js'
 import { BellIcon, ChevronDown, ChevronUp, PlusIcon, TrashIcon } from '../components/Icons.jsx'
@@ -105,6 +107,7 @@ const alertTriggered = (alert, price) =>
   !!alert && price != null && (alert.dir === 'above' ? price >= alert.price : price <= alert.price)
 
 export default function Stocks() {
+  const { hour12 } = useSettings()
   // Key is versioned (-v2) so the imported Robinhood lists replace the earlier
   // demo Stocks/Crypto defaults on devices that already seeded them.
   const [watchlists, setWatchlists] = useLocalState('watchlists-v2', DEFAULT_WATCHLISTS)
@@ -529,7 +532,7 @@ export default function Stocks() {
         )}
         <span>
           {!hasFinnhubKey && 'Demo data · '}
-          {loading ? 'Updating…' : updatedAt ? `Updated ${updatedAt.toLocaleTimeString()}` : ''}
+          {loading ? 'Updating…' : updatedAt ? `Updated ${formatClock(updatedAt, hour12)}` : ''}
         </span>
       </div>
 
