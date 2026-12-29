@@ -521,3 +521,12 @@ export function MusicIcon(props) {
     </svg>
   )
 }
+
+export function BoxIcon(props) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M12 3 3.5 7.5v9L12 21l8.5-4.5v-9z" />
+      <path d="M3.5 7.5 12 12l8.5-4.5M12 12v9M7.75 5.25l8.5 4.5" />
+    </svg>
+  )
+}

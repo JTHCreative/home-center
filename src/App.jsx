@@ -15,6 +15,7 @@ import Calendar from './pages/Calendar.jsx'
 import Meals from './pages/Meals.jsx'
 import Goals from './pages/Goals.jsx'
 import Habits from './pages/Habits.jsx'
+import Inventory from './pages/Inventory.jsx'
 import Settings from './pages/Settings.jsx'
 import Alarms from './pages/Alarms.jsx'
 import Traffic from './pages/Traffic.jsx'
@@ -76,6 +77,7 @@ export default function App() {
               <Route path="/goals" element={<Goals />} />
               <Route path="/habits" element={<Habits />} />
               <Route path="/traffic" element={<Traffic />} />
+              <Route path="/inventory" element={<Inventory />} />
               <Route path="/settings" element={<Settings />} />
               <Route path="/alarms" element={<Alarms />} />
               <Route path="*" element={<Navigate to="/dashboard" replace />} />
