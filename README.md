@@ -53,7 +53,7 @@ touch targets and no hover-only interactions.
   *Items* counts anything else, listed by where it's kept.
   Both can have a color, an icon (any from [Lucide](https://lucide.dev), searchable;
   rebuild the set with `scripts/build-icon-library.mjs`), and a group to filter by.
-  Press and hold an entry to select several and change their icon or color at once.
+  Press and hold an entry to select several and change their icon, color or group at once.
 - **Privacy** — one household code, set in Settings → Privacy, for everything
   private: pages you choose, their Home modules, and gift card secrets. Entering it
   once unlocks that device until it's locked, idle for 5 minutes, or reloaded.

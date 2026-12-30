@@ -4,7 +4,17 @@ import Card, { PageHeader } from '../components/Card.jsx'
 import ConfirmDialog from '../components/ConfirmDialog.jsx'
 import DateField from '../components/DateField.jsx'
 import IconPicker, { LibraryIcon } from '../components/IconPicker.jsx'
-import { BoxIcon, CheckIcon, GiftIcon, PlusIcon, TrashIcon } from '../components/Icons.jsx'
+import {
+  BoxIcon,
+  CheckIcon,
+  ChevronDown,
+  ChevronUp,
+  GiftIcon,
+  PlusIcon,
+  SortIcon,
+  TagIcon,
+  TrashIcon,
+} from '../components/Icons.jsx'
 import { MEMBER_COLORS } from '../components/Member.jsx'
 import Modal, { Button, fieldClass } from '../components/Modal.jsx'
 import Tabs from '../components/Tabs.jsx'
@@ -202,14 +212,53 @@ function Selectable({ id, multi, row = false, className = '', children }) {
   )
 }
 
+// Moves several entries at once: into a group, out of one, or into a new one.
+function GroupPicker({ groups, value, onPick, onCreate, onClose }) {
+  const [adding, setAdding] = useState(false)
+  if (adding) return <AddGroupModal onClose={() => setAdding(false)} onAdd={onCreate} />
+  return (
+    <Modal open size="narrow" onClose={onClose} title="Move to Group">
+      <div className="space-y-2">
+        {['', ...groups].map((g) => (
+          <button
+            key={g}
+            type="button"
+            aria-pressed={g === value}
+            onClick={() => onPick(g)}
+            className={`w-full break-words rounded-xl px-4 py-3 text-left text-base font-semibold active:scale-[0.98] ${
+              g === value ? 'bg-accent/15 text-accent' : 'bg-white/5 text-gray-200'
+            }`}
+          >
+            {g || 'No group'}
+          </button>
+        ))}
+        <button
+          type="button"
+          onClick={() => setAdding(true)}
+          className="flex w-full items-center gap-2 rounded-xl border border-dashed border-border px-4 py-3 text-base font-semibold text-gray-300 active:scale-[0.98]"
+        >
+          <PlusIcon className="h-5 w-5" /> New Group
+        </button>
+      </div>
+    </Modal>
+  )
+}
+
 // Shown while selecting: changes every selected entry at once. Works on what's
 // visible, so switching groups never changes entries that aren't on screen.
-function SelectionBar({ multi, shown, fallbackIcon, noun, setList }) {
+function SelectionBar({ multi, filter, fallbackIcon, noun, setList }) {
+  const [grouping, setGrouping] = useState(false)
   if (!multi.selecting) return null
-  const chosen = shown.filter((x) => multi.isSelected(x.id))
+  const chosen = filter.shown.filter((x) => multi.isSelected(x.id))
   const ids = new Set(chosen.map((x) => x.id))
-  // Preview the icon/color only when they all share it.
-  const common = (key) => (new Set(chosen.map((x) => x[key] || '')).size === 1 ? chosen[0][key] : '')
+  // The value they all share, or undefined when they differ.
+  const common = (key) =>
+    new Set(chosen.map((x) => x[key] || '')).size === 1 ? chosen[0][key] || '' : undefined
+  const change = (patch) => setList((list) => list.map((x) => (ids.has(x.id) ? { ...x, ...patch } : x)))
+  const moveTo = (group) => {
+    change({ group })
+    setGrouping(false)
+  }
   return (
     <div
       role="toolbar"
@@ -217,19 +266,39 @@ function SelectionBar({ multi, shown, fallbackIcon, noun, setList }) {
       className="sticky bottom-0 z-30 mt-6 flex flex-wrap items-center gap-3 rounded-2xl border bg-surface p-3 shadow-lg"
       style={{ borderColor: GOLD }}
     >
-      <span className="w-full flex-1 basis-full whitespace-nowrap px-2 text-sm sm:basis-0 font-semibold text-white">
+      <span className="flex-1 whitespace-nowrap px-2 text-sm font-semibold text-white">
         {chosen.length > 0 ? `${chosen.length} selected` : `Tap ${noun} to select`}
       </span>
-      <AppearanceButtons
-        icon={common('icon')}
-        color={common('color')}
-        fallbackIcon={fallbackIcon}
-        disabled={chosen.length === 0}
-        onChange={(patch) => setList((list) => list.map((x) => (ids.has(x.id) ? { ...x, ...patch } : x)))}
-      />
-      <Button className="ml-auto" onClick={multi.stop}>
-        Done
-      </Button>
+      {/* Phones: Done shares the first row; the change buttons get their own. */}
+      <div className="order-last flex w-full flex-wrap gap-2 sm:order-none sm:w-auto sm:gap-3 max-sm:[&>button]:px-3">
+        <AppearanceButtons
+          icon={common('icon')}
+          color={common('color')}
+          fallbackIcon={fallbackIcon}
+          disabled={chosen.length === 0}
+          onChange={change}
+        />
+        <button
+          type="button"
+          disabled={chosen.length === 0}
+          onClick={() => setGrouping(true)}
+          className="flex items-center gap-3 rounded-xl bg-white/5 px-4 py-3 text-sm font-semibold text-gray-200 active:scale-95 disabled:opacity-40"
+        >
+          <TagIcon className="h-5 w-5 text-accent" /> Group
+        </button>
+      </div>
+      <Button onClick={multi.stop}>Done</Button>
+      {grouping &&
+        createPortal(
+          <GroupPicker
+            groups={filter.groups}
+            value={common('group')}
+            onPick={moveTo}
+            onCreate={(name) => moveTo(filter.createGroup(name))}
+            onClose={() => setGrouping(false)}
+          />,
+          document.body,
+        )}
     </div>
   )
 }
@@ -271,16 +340,18 @@ function useGroups(key, list) {
     group,
     shown,
     setGroup: setPicked,
-    addGroup: (text) => {
+    // Returns the name to use: an existing group's if only the case differs.
+    createGroup: (text) => {
       const name = matchExisting(text, groups)
       if (!groups.includes(name)) setCreated((c) => [...c, name])
-      setPicked(name)
+      return name
     },
     deleteGroup: (name) => setCreated((c) => c.filter((g) => g !== name)),
   }
 }
 
-function GroupBar({ groups, group, setGroup, addGroup }) {
+// `children` sits to the right of Add Group.
+function GroupBar({ groups, group, setGroup, createGroup, children }) {
   const [adding, setAdding] = useState(false)
   return (
     <div className="mb-4 flex items-start justify-between gap-3">
@@ -299,18 +370,21 @@ function GroupBar({ groups, group, setGroup, addGroup }) {
           </button>
         ))}
       </div>
-      <button
-        type="button"
-        onClick={() => setAdding(true)}
-        className="flex flex-shrink-0 items-center gap-2 rounded-xl border border-dashed border-border px-4 py-3 text-sm font-semibold text-gray-300 active:scale-[0.97]"
-      >
-        <PlusIcon className="h-4 w-4" /> Add Group
-      </button>
+      <div className="flex flex-shrink-0 gap-2">
+        <button
+          type="button"
+          onClick={() => setAdding(true)}
+          className="flex flex-shrink-0 items-center gap-2 rounded-xl border border-dashed border-border px-4 py-3 text-sm font-semibold text-gray-300 active:scale-[0.97]"
+        >
+          <PlusIcon className="h-4 w-4" /> Add Group
+        </button>
+        {children}
+      </div>
       {adding && (
         <AddGroupModal
           onClose={() => setAdding(false)}
           onAdd={(name) => {
-            addGroup(name)
+            setGroup(createGroup(name))
             setAdding(false)
           }}
         />
@@ -397,9 +471,78 @@ function expiryInfo(expires) {
   return { expired: false, soon: days <= EXPIRING_SOON_DAYS, label: `Expires ${label}` }
 }
 
-// Soonest to expire first (use those up), then alphabetical.
-const byExpiryThenStore = (a, b) =>
-  (a.expires || '9999').localeCompare(b.expires || '9999') || a.store.localeCompare(b.store)
+const byStore = (a, b) => a.store.localeCompare(b.store)
+const byBalance = (a, b) => a.balance - b.balance || byStore(a, b)
+// `compare` is null for the order cards were added in, which is how they're saved.
+const CARD_SORTS = [
+  { id: 'default', label: 'Default', hint: 'Order added', compare: null },
+  { id: 'store-up', label: 'Alphabet', hint: 'A to Z', Arrow: ChevronUp, compare: byStore },
+  { id: 'store-down', label: 'Alphabet', hint: 'Z to A', Arrow: ChevronDown, compare: (a, b) => byStore(b, a) },
+  { id: 'balance-up', label: 'Balance', hint: 'Low to high', Arrow: ChevronUp, compare: byBalance },
+  {
+    id: 'balance-down',
+    label: 'Balance',
+    hint: 'High to low',
+    Arrow: ChevronDown,
+    compare: (a, b) => b.balance - a.balance || byStore(a, b),
+  },
+]
+
+function SortMenu({ value, onChange }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <div className="relative">
+      <button
+        type="button"
+        aria-label="Sort"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        className={`flex h-full items-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold active:scale-[0.97] ${
+          value === 'default' ? 'bg-white/5 text-gray-300' : 'bg-accent/15 text-accent'
+        }`}
+      >
+        <SortIcon className="h-4 w-4" />
+        <span className="hidden sm:inline">Sort</span>
+      </button>
+      {open && (
+        <>
+          {/* Tap-away backdrop. */}
+          <button
+            type="button"
+            aria-label="Close sort menu"
+            onClick={() => setOpen(false)}
+            className="fixed inset-0 z-40 cursor-default"
+          />
+          <div
+            role="menu"
+            className="absolute right-0 top-full z-50 mt-2 w-60 rounded-2xl border border-border bg-surface p-2 shadow-glow"
+          >
+            {CARD_SORTS.map(({ id, label, hint, Arrow }) => (
+              <button
+                key={id}
+                type="button"
+                role="menuitemradio"
+                aria-checked={id === value}
+                onClick={() => {
+                  onChange(id)
+                  setOpen(false)
+                }}
+                className={`flex w-full items-center gap-2 rounded-xl px-3 py-3 text-left text-sm font-semibold active:scale-[0.98] ${
+                  id === value ? 'bg-accent/15 text-accent' : 'text-gray-200'
+                }`}
+              >
+                {label}
+                {Arrow && <Arrow className="h-4 w-4" />}
+                <span className="ml-auto text-xs font-normal text-gray-500">{hint}</span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
 
 const sumBalance = (cards) => toCents(cards.reduce((sum, c) => sum + c.balance, 0))
 
@@ -412,7 +555,9 @@ function GiftCards() {
   const { groups, group, shown } = filter
   const multi = useMultiSelect()
 
-  const sorted = [...shown].sort(byExpiryThenStore)
+  const [sortId, setSortId] = useLocalState('gift-card-sort', 'default')
+  const compare = CARD_SORTS.find((o) => o.id === sortId)?.compare
+  const sorted = compare ? [...shown].sort(compare) : shown
   const withValue = sorted.filter((c) => c.balance > 0)
   const active = withValue.filter((c) => !expiryInfo(c.expires)?.expired)
   const expired = withValue.filter((c) => expiryInfo(c.expires)?.expired)
@@ -469,7 +614,9 @@ function GiftCards() {
 
   return (
     <>
-      <GroupBar {...filter} />
+      <GroupBar {...filter}>
+        <SortMenu value={sortId} onChange={setSortId} />
+      </GroupBar>
       <Card className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <div className="break-words text-sm text-gray-400">
@@ -496,7 +643,7 @@ function GiftCards() {
       {section(null, active)}
       {section('Expired', expired)}
       {section('Used up', used)}
-      <SelectionBar multi={multi} shown={shown} fallbackIcon={GiftIcon} noun="cards" setList={setCards} />
+      <SelectionBar multi={multi} filter={filter} fallbackIcon={GiftIcon} noun="cards" setList={setCards} />
 
       {draft && (
         <GiftCardModal
@@ -1014,7 +1161,7 @@ function Items() {
           </Card>
         </section>
       ))}
-      <SelectionBar multi={multi} shown={shown} fallbackIcon={BoxIcon} noun="items" setList={setItems} />
+      <SelectionBar multi={multi} filter={filter} fallbackIcon={BoxIcon} noun="items" setList={setItems} />
 
       {draft && (
         <ItemModal

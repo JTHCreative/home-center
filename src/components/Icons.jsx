@@ -548,3 +548,11 @@ export function UnlockIcon(props) {
     </svg>
   )
 }
+
+export function SortIcon(props) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M7 4v16M3 8l4-4 4 4M17 20V4M13 16l4 4 4-4" />
+    </svg>
+  )
+}
