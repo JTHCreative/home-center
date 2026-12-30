@@ -4,7 +4,16 @@ import Card, { PageHeader } from '../components/Card.jsx'
 import ConfirmDialog from '../components/ConfirmDialog.jsx'
 import DateField from '../components/DateField.jsx'
 import IconPicker, { LibraryIcon } from '../components/IconPicker.jsx'
-import { BoxIcon, CheckIcon, GiftIcon, PlusIcon, TrashIcon } from '../components/Icons.jsx'
+import {
+  BoxIcon,
+  CheckIcon,
+  ChevronDown,
+  ChevronUp,
+  GiftIcon,
+  PlusIcon,
+  SortIcon,
+  TrashIcon,
+} from '../components/Icons.jsx'
 import { MEMBER_COLORS } from '../components/Member.jsx'
 import Modal, { Button, fieldClass } from '../components/Modal.jsx'
 import Tabs from '../components/Tabs.jsx'
@@ -280,7 +289,8 @@ function useGroups(key, list) {
   }
 }
 
-function GroupBar({ groups, group, setGroup, addGroup }) {
+// `children` sits to the right of Add Group.
+function GroupBar({ groups, group, setGroup, addGroup, children }) {
   const [adding, setAdding] = useState(false)
   return (
     <div className="mb-4 flex items-start justify-between gap-3">
@@ -299,13 +309,16 @@ function GroupBar({ groups, group, setGroup, addGroup }) {
           </button>
         ))}
       </div>
-      <button
-        type="button"
-        onClick={() => setAdding(true)}
-        className="flex flex-shrink-0 items-center gap-2 rounded-xl border border-dashed border-border px-4 py-3 text-sm font-semibold text-gray-300 active:scale-[0.97]"
-      >
-        <PlusIcon className="h-4 w-4" /> Add Group
-      </button>
+      <div className="flex flex-shrink-0 gap-2">
+        <button
+          type="button"
+          onClick={() => setAdding(true)}
+          className="flex flex-shrink-0 items-center gap-2 rounded-xl border border-dashed border-border px-4 py-3 text-sm font-semibold text-gray-300 active:scale-[0.97]"
+        >
+          <PlusIcon className="h-4 w-4" /> Add Group
+        </button>
+        {children}
+      </div>
       {adding && (
         <AddGroupModal
           onClose={() => setAdding(false)}
@@ -397,9 +410,78 @@ function expiryInfo(expires) {
   return { expired: false, soon: days <= EXPIRING_SOON_DAYS, label: `Expires ${label}` }
 }
 
-// Soonest to expire first (use those up), then alphabetical.
-const byExpiryThenStore = (a, b) =>
-  (a.expires || '9999').localeCompare(b.expires || '9999') || a.store.localeCompare(b.store)
+const byStore = (a, b) => a.store.localeCompare(b.store)
+const byBalance = (a, b) => a.balance - b.balance || byStore(a, b)
+// `compare` is null for the order cards were added in, which is how they're saved.
+const CARD_SORTS = [
+  { id: 'default', label: 'Default', hint: 'Order added', compare: null },
+  { id: 'store-up', label: 'Alphabet', hint: 'A to Z', Arrow: ChevronUp, compare: byStore },
+  { id: 'store-down', label: 'Alphabet', hint: 'Z to A', Arrow: ChevronDown, compare: (a, b) => byStore(b, a) },
+  { id: 'balance-up', label: 'Balance', hint: 'Low to high', Arrow: ChevronUp, compare: byBalance },
+  {
+    id: 'balance-down',
+    label: 'Balance',
+    hint: 'High to low',
+    Arrow: ChevronDown,
+    compare: (a, b) => b.balance - a.balance || byStore(a, b),
+  },
+]
+
+function SortMenu({ value, onChange }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <div className="relative">
+      <button
+        type="button"
+        aria-label="Sort"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        className={`flex h-full items-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold active:scale-[0.97] ${
+          value === 'default' ? 'bg-white/5 text-gray-300' : 'bg-accent/15 text-accent'
+        }`}
+      >
+        <SortIcon className="h-4 w-4" />
+        <span className="hidden sm:inline">Sort</span>
+      </button>
+      {open && (
+        <>
+          {/* Tap-away backdrop. */}
+          <button
+            type="button"
+            aria-label="Close sort menu"
+            onClick={() => setOpen(false)}
+            className="fixed inset-0 z-40 cursor-default"
+          />
+          <div
+            role="menu"
+            className="absolute right-0 top-full z-50 mt-2 w-60 rounded-2xl border border-border bg-surface p-2 shadow-glow"
+          >
+            {CARD_SORTS.map(({ id, label, hint, Arrow }) => (
+              <button
+                key={id}
+                type="button"
+                role="menuitemradio"
+                aria-checked={id === value}
+                onClick={() => {
+                  onChange(id)
+                  setOpen(false)
+                }}
+                className={`flex w-full items-center gap-2 rounded-xl px-3 py-3 text-left text-sm font-semibold active:scale-[0.98] ${
+                  id === value ? 'bg-accent/15 text-accent' : 'text-gray-200'
+                }`}
+              >
+                {label}
+                {Arrow && <Arrow className="h-4 w-4" />}
+                <span className="ml-auto text-xs font-normal text-gray-500">{hint}</span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
 
 const sumBalance = (cards) => toCents(cards.reduce((sum, c) => sum + c.balance, 0))
 
@@ -412,7 +494,9 @@ function GiftCards() {
   const { groups, group, shown } = filter
   const multi = useMultiSelect()
 
-  const sorted = [...shown].sort(byExpiryThenStore)
+  const [sortId, setSortId] = useLocalState('gift-card-sort', 'default')
+  const compare = CARD_SORTS.find((o) => o.id === sortId)?.compare
+  const sorted = compare ? [...shown].sort(compare) : shown
   const withValue = sorted.filter((c) => c.balance > 0)
   const active = withValue.filter((c) => !expiryInfo(c.expires)?.expired)
   const expired = withValue.filter((c) => expiryInfo(c.expires)?.expired)
@@ -469,7 +553,9 @@ function GiftCards() {
 
   return (
     <>
-      <GroupBar {...filter} />
+      <GroupBar {...filter}>
+        <SortMenu value={sortId} onChange={setSortId} />
+      </GroupBar>
       <Card className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <div className="break-words text-sm text-gray-400">
