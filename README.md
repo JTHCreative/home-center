@@ -44,7 +44,13 @@ touch targets and no hover-only interactions.
   checkable grocery list.
 - **Goals** — color-coded lists tracked by week (weeks start Sunday), browsable
   with a week navigator. Each goal is a checkbox, tally boxes, or a sub-item
-  checklist. A completion summary ring sits atop each list.
+  checklist. A completion summary ring sits atop each list. A toggle switches to
+  **Vision Boards**: endless canvases for sticky notes, pictures (pick, drop or
+  paste), tables with formulas (`=B2*3`, `=SUM(B2:B4)`), and calculators
+  (`Hotel = $180 x 5`, then `total`). Drag cards around, link them with labeled
+  arrows, and frame them in groups that move together. Pan by dragging empty
+  space, zoom by pinching; tap a card to select it and again to edit it. Each
+  card syncs on its own, so two people can work on one board at once.
 - **Inventory** — what the household has on hand. *Gift Cards* tracks each card's
   balance, with a total, a Spend button that deducts purchases, and expiry
   warnings. A card's number and access code are encrypted with the household code
@@ -72,7 +78,9 @@ syncs back when the connection returns.
 ### Firestore setup
 
 State lives in one document per key under an `appState` collection (the value is
-stored as a JSON string). The web SDK config is in `src/lib/firebase.js`. Because
+stored as a JSON string). Vision boards use one document per board, with a field
+per card, and one per picture (shrunk to fit Firestore's 1 MB limit; cached on
+the device in IndexedDB). The web SDK config is in `src/lib/firebase.js`. Because
 the app has no user auth, the project's **Firestore security rules** must allow
 reading/writing that collection, e.g.:
 
