@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import {
   DndContext,
   PointerSensor,
@@ -20,21 +21,23 @@ import ProgressRing from '../components/ProgressRing.jsx'
 import TallyBoxes from '../components/TallyBoxes.jsx'
 import Toggle from '../components/Toggle.jsx'
 import { MemberBadge, MemberPicker } from '../components/Member.jsx'
-import { useLocalState } from '../lib/storage.js'
+import { readStored, useLocalState, writeStored } from '../lib/storage.js'
 import {
   CheckIcon,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   ChevronUp,
+  GoalIcon,
   GripIcon,
   MoveIcon,
   PlusIcon,
   StarIcon,
+  StickyNoteIcon,
   TrashIcon,
 } from '../components/Icons.jsx'
 import { GOALS_SEED as SEED, SEED_MEMBERS } from '../lib/seeds.js'
-import { migrateColors } from '../lib/colors.js'
+import { COLORS, migrateColors } from '../lib/colors.js'
 import { applyGoalToHabits, endRepeating, habitSharers, itemInWeek, repeatsWeekly } from '../lib/habits.js'
 import { addDays, isoDate as iso, parseLocalDate as fromIso, sundayOf, weekLabels } from '../lib/dates.js'
 import WhoDidItModal from '../components/WhoDidIt.jsx'
@@ -44,6 +47,7 @@ import WeekPicker from '../components/WeekPicker.jsx'
 import SubItemTransfer from '../components/SubItemTransfer.jsx'
 import { PriorityCycle, PriorityIcon, PriorityMark, PriorityPicker } from '../components/Priority.jsx'
 import NoteHint, { HoverTip, ResizableTextarea } from '../components/NoteHint.jsx'
+import VisionBoards from '../components/vision/VisionBoards.jsx'
 import SubItemTree from '../components/SubItemTree.jsx'
 import {
   carryProgress,
@@ -64,23 +68,6 @@ import { usePrivacy } from '../lib/privacy.jsx'
 import { useSettings } from '../lib/settings.jsx'
 
 const NO_EVENTS = [] // while the Calendar page is private and locked
-
-// Section accent palette (tap to pick when creating/editing a section).
-// Nature-inspired Color Design System palette, shared across the app.
-const COLORS = [
-  '#E28F54', // Ember
-  '#52C167', // Sage
-  '#61A2E0', // Water
-  '#AC88E0', // Thistle
-  '#CDA86C', // Sand
-  '#8FC992', // Fern
-  '#D8685E', // Dusk
-  '#82B0C8', // Fog
-  '#BD9541', // Lichen
-  '#D078A9', // Heather
-  '#8C948F', // Stone
-  '#44B2A8', // Tide
-]
 
 // Default calendar category colors (mirrors Calendar.jsx) for the Upcoming
 // Events list, used as a fallback when no stored categories match.
@@ -128,7 +115,45 @@ const newItem = () => ({
   habitMembers: [],
 })
 
+// Lists or vision boards. The choice is remembered per screen, and an open
+// board lives in the URL (#/goals?board=…) so the browser's Back closes it.
 export default function Goals() {
+  const [params, setParams] = useSearchParams()
+  const [view, setView] = useState(() => readStored('goals-view', 'lists'))
+  const pick = (v) => {
+    setView(v)
+    writeStored('goals-view', v)
+    if (params.has('board')) setParams({}) // left over from a deleted board
+  }
+  const toggle = (
+    <div className="flex rounded-xl bg-white/5 p-1" role="group" aria-label="Goals view">
+      {[
+        { id: 'lists', label: 'Lists', Icon: GoalIcon },
+        { id: 'boards', label: 'Vision Boards', Icon: StickyNoteIcon },
+      ].map(({ id, label, Icon }) => (
+        <button
+          key={id}
+          type="button"
+          onClick={() => pick(id)}
+          aria-pressed={view === id}
+          className={[
+            'flex items-center gap-2 whitespace-nowrap rounded-lg px-4 py-2 text-sm font-semibold active:scale-95',
+            view === id ? 'bg-accent/15 text-white shadow-glow' : 'text-gray-400',
+          ].join(' ')}
+        >
+          <Icon className="h-4 w-4" /> {label}
+        </button>
+      ))}
+    </div>
+  )
+  return view === 'boards' || params.get('board') ? (
+    <VisionBoards toggle={toggle} />
+  ) : (
+    <GoalLists toggle={toggle} />
+  )
+}
+
+function GoalLists({ toggle }) {
   const [sections, setSections] = useLocalState('goals-sections', SEED, migrateColors)
   const [progress, setProgress] = useLocalState('goals-progress', {}) // weekKey -> { items, children }
   const [allCalendarEvents] = useLocalState('calendar-events', []) // read-only, shared with Calendar
@@ -415,6 +440,7 @@ export default function Goals() {
   return (
     <div className="mx-auto max-w-6xl">
       <PageHeader title="Goals" subtitle="Color-coded lists, tracked by week">
+        {toggle}
         {/* Goal order: your drag order, or highest priority first. */}
         <div className="flex rounded-xl bg-white/5 p-1" role="group" aria-label="Sort goals">
           {[

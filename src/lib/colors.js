@@ -1,3 +1,20 @@
+// Accent palette for goal lists and vision boards (Nature-inspired Color Design
+// System, shared across the app).
+export const COLORS = [
+  '#E28F54', // Ember
+  '#52C167', // Sage
+  '#61A2E0', // Water
+  '#AC88E0', // Thistle
+  '#CDA86C', // Sand
+  '#8FC992', // Fern
+  '#D8685E', // Dusk
+  '#82B0C8', // Fog
+  '#BD9541', // Lichen
+  '#D078A9', // Heather
+  '#8C948F', // Stone
+  '#44B2A8', // Tide
+]
+
 // Maps older category/member/section colors onto the current "happy medium"
 // palette — a blend sitting between the original neon palette (too saturated)
 // and the muted nature palette (too washed out). Applied on read so previously
