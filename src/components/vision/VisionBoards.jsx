@@ -62,8 +62,7 @@ export default function VisionBoards({ toggle }) {
         />
       ) : (
         <div className="mx-auto max-w-6xl">
-          <PageHeader title="Goals" subtitle="Boards for picturing where you're headed">
-            {toggle}
+          <PageHeader title="Goals" subtitle="Boards for picturing where you're headed" center={toggle}>
             <Button onClick={create}>
               <span className="flex items-center gap-2">
                 <PlusIcon className="h-5 w-5" /> Add Vision Board

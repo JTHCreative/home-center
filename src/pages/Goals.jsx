@@ -439,10 +439,19 @@ function GoalLists({ toggle }) {
 
   return (
     <div className="mx-auto max-w-6xl">
-      <PageHeader title="Goals" subtitle="Color-coded lists, tracked by week">
-        {toggle}
+      <PageHeader title="Goals" subtitle="Color-coded lists, tracked by week" center={toggle}>
+        <Button onClick={() => setSectionDraft(newSection())}>
+          <span className="flex items-center gap-2">
+            <PlusIcon className="h-5 w-5" /> Add List
+          </span>
+        </Button>
+      </PageHeader>
+
+      {/* Sort on the left with the week centered on the page; where there isn't
+          room for both, the week drops to its own line. */}
+      <div className="mb-6 flex flex-wrap items-center gap-x-2 gap-y-3 lg:grid lg:grid-cols-[1fr_auto_1fr]">
         {/* Goal order: your drag order, or highest priority first. */}
-        <div className="flex rounded-xl bg-white/5 p-1" role="group" aria-label="Sort goals">
+        <div className="flex justify-self-start rounded-xl bg-white/5 p-1" role="group" aria-label="Sort goals">
           {[
             { id: 'custom', label: 'My order' },
             { id: 'priority', label: 'Priority' },
@@ -462,43 +471,37 @@ function GoalLists({ toggle }) {
             </button>
           ))}
         </div>
-        <Button onClick={() => setSectionDraft(newSection())}>
-          <span className="flex items-center gap-2">
-            <PlusIcon className="h-5 w-5" /> Add List
-          </span>
-        </Button>
-      </PageHeader>
-
-      {/* Week navigator — arrows flank the range; click the range to jump to
-          this week (matches the Meals schedule navigator). */}
-      <div className="mb-6 flex items-center justify-center gap-3">
-        <button
-          type="button"
-          onClick={() => setWeekStart((w) => addDays(w, -7))}
-          aria-label="Previous week"
-          className="rounded-xl bg-white/5 p-3 text-gray-300 active:scale-95"
-        >
-          <ChevronLeft className="h-6 w-6" />
-        </button>
-        <button
-          type="button"
-          onClick={() => setWeekStart(sundayOf(new Date()))}
-          title="Jump to this week"
-          className="min-w-[12rem] rounded-xl px-4 py-2 text-center active:scale-95"
-        >
-          <div className="text-xl font-bold text-white">{rangeLabel}</div>
-          <div className={isCurrentWeek ? 'text-xs text-gray-500' : 'text-xs text-accent'}>
-            {relLabel}
-          </div>
-        </button>
-        <button
-          type="button"
-          onClick={() => setWeekStart((w) => addDays(w, 7))}
-          aria-label="Next week"
-          className="rounded-xl bg-white/5 p-3 text-gray-300 active:scale-95"
-        >
-          <ChevronRight className="h-6 w-6" />
-        </button>
+        {/* Week navigator — arrows flank the range; click the range to jump to
+            this week (matches the Meals schedule navigator). */}
+        <div className="mx-auto flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => setWeekStart((w) => addDays(w, -7))}
+            aria-label="Previous week"
+            className="rounded-xl bg-white/5 p-3 text-gray-300 active:scale-95"
+          >
+            <ChevronLeft className="h-6 w-6" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setWeekStart(sundayOf(new Date()))}
+            title="Jump to this week"
+            className="min-w-[12rem] rounded-xl px-4 py-2 text-center active:scale-95"
+          >
+            <div className="text-xl font-bold text-white">{rangeLabel}</div>
+            <div className={isCurrentWeek ? 'text-xs text-gray-500' : 'text-xs text-accent'}>
+              {relLabel}
+            </div>
+          </button>
+          <button
+            type="button"
+            onClick={() => setWeekStart((w) => addDays(w, 7))}
+            aria-label="Next week"
+            className="rounded-xl bg-white/5 p-3 text-gray-300 active:scale-95"
+          >
+            <ChevronRight className="h-6 w-6" />
+          </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
